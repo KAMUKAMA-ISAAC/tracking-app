@@ -40,6 +40,7 @@ let key = "";
 let devices = [];
 let map;
 let marker;
+let deviceMarkerIcon;
 let refreshTimer;
 let followTimer;
 let locationRequest;
@@ -50,6 +51,7 @@ let qrFile;
 
 if (window.L) {
   map = L.map("map", { maxZoom: 19, scrollWheelZoom: false }).setView(worldView, 2);
+  deviceMarkerIcon = L.divIcon({ className: "device-map-pin", iconSize: [36, 36], iconAnchor: [18, 18] });
   const streets = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
@@ -191,7 +193,7 @@ async function viewLocation(follow, recenter = true) {
     const coordinates = [point.latitude, point.longitude];
     if (map) {
       if (marker) marker.setLatLng(coordinates);
-      else marker = L.marker(coordinates).addTo(map);
+      else marker = L.marker(coordinates, { icon: deviceMarkerIcon, interactive: false, keyboard: false }).addTo(map);
       if (recenter || !map.getBounds().contains(coordinates)) map.setView(coordinates, Math.max(map.getZoom(), 15));
     }
     status.textContent = follow ? "Auto-follow is on" : "Last reported location";

@@ -116,21 +116,31 @@ dl { display: grid; gap: .5rem; font-variant-numeric: tabular-nums; }
   overflow: hidden;
 }
 
+.tracking-dashboard .header-inner {
+  min-height: 3.25rem;
+  gap: .6rem;
+  padding-inline: clamp(.75rem, 1.4vw, 1.5rem);
+}
+
+.tracking-dashboard .brand-mark { width: 1.8rem; height: 1.8rem; }
+.tracking-dashboard .site-header .quiet { min-height: 2.25rem; font-size: .875rem; }
+
 .tracking-dashboard .workspace {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   width: 100%;
   max-width: none;
   min-height: 0;
-  padding: clamp(.5rem, 1.6vh, 1rem) clamp(.65rem, 2vw, 2rem);
+  padding: clamp(.35rem, 1vh, .7rem) clamp(.5rem, 1.2vw, 1.25rem);
 }
 
 .dashboard-controls .page-header { margin-bottom: 0; }
-.dashboard-controls h1 { font-size: clamp(1.65rem, 2.5vw, 2.4rem); }
+.dashboard-controls h1 { font-size: clamp(1.55rem, 2vw, 2.05rem); }
+.dashboard-controls .panel { padding: .9rem; }
 
 .tracking-dashboard .dashboard {
-  grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr);
-  gap: clamp(.6rem, 1.4vw, 1.2rem);
+  grid-template-columns: clamp(14.5rem, 19vw, 17.5rem) minmax(0, 1fr);
+  gap: clamp(.45rem, .9vw, .9rem);
   min-height: 0;
   align-items: stretch;
 }
@@ -152,6 +162,25 @@ dl { display: grid; gap: .5rem; font-variant-numeric: tabular-nums; }
   min-height: 0;
 }
 
+.tracking-dashboard .map-header { min-height: 0; padding: .4rem .7rem; }
+
+.device-map-pin {
+  display: grid;
+  place-items: center;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #174b3f;
+  box-shadow: 0 0 0 2px #102f28, 0 4px 12px #14221c80;
+}
+
+.device-map-pin::after {
+  width: .7rem;
+  height: .7rem;
+  border-radius: 50%;
+  background: #f3d2a0;
+  content: "";
+}
+
 .tracking-dashboard #map {
   flex: 1 1 0;
   min-height: 0;
@@ -161,19 +190,18 @@ dl { display: grid; gap: .5rem; font-variant-numeric: tabular-nums; }
 @media (max-width: 740px) {
   .tracking-dashboard .dashboard {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-rows: minmax(0, 7fr) minmax(0, 3fr);
     gap: .6rem;
   }
   .tracking-dashboard .map-container { grid-row: 1; }
   .dashboard-controls { grid-row: 2; }
-  .tracking-dashboard .header-inner { min-height: 3.5rem; }
   .tracking-dashboard .map-header { min-height: 0; padding: .35rem .55rem; }
   .tracking-dashboard .map-modes button { padding-inline: .45rem; }
 }
 
 @media (min-width: 520px) and (max-width: 740px) and (max-height: 520px) {
   .tracking-dashboard .dashboard {
-    grid-template-columns: minmax(13rem, 2fr) minmax(0, 3fr);
+    grid-template-columns: minmax(12rem, 1fr) minmax(0, 2fr);
     grid-template-rows: minmax(0, 1fr);
   }
   .tracking-dashboard .map-container { grid-column: 2; }
