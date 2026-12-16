@@ -6,6 +6,8 @@ const status = document.getElementById("status");
 const locationDisplay = document.getElementById("location-display");
 const unlockForm = document.getElementById("unlock");
 const accessKey = document.getElementById("access-key");
+const keyVisibility = document.getElementById("key-visibility");
+const keyVisibilitySlash = document.getElementById("key-visibility-slash");
 const accessMessage = document.getElementById("access-message");
 const controls = document.getElementById("controls");
 const signOut = document.getElementById("sign-out");
@@ -188,9 +190,21 @@ async function viewLocation(follow, recenter = true) {
   }
 }
 
+function setKeyVisible(visible) {
+  accessKey.type = visible ? "text" : "password";
+  keyVisibility.setAttribute("aria-pressed", String(visible));
+  keyVisibilitySlash.toggleAttribute("hidden", !visible);
+}
+
+keyVisibility.addEventListener("click", () => setKeyVisible(accessKey.type === "password"));
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) setKeyVisible(false);
+});
+
 unlockForm.addEventListener("submit", async event => {
   event.preventDefault();
-  const button = unlockForm.querySelector("button");
+  const button = unlockForm.querySelector('button[type="submit"]');
+  setKeyVisible(false);
   button.disabled = true;
   accessMessage.textContent = "Checking access…";
   try {
