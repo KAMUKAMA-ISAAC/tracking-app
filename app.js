@@ -33,6 +33,9 @@ const locationTime = document.getElementById("location-time");
 const locationCoordinates = document.getElementById("location-coordinates");
 const centerMap = document.getElementById("center-map");
 const mapModes = document.getElementById("map-modes");
+const mapZoom = document.getElementById("map-zoom");
+const zoomIn = document.getElementById("zoom-in");
+const zoomOut = document.getElementById("zoom-out");
 const mapMessage = document.getElementById("map-message");
 const worldView = [12, 0];
 
@@ -50,7 +53,7 @@ let inviteTimer;
 let qrFile;
 
 if (window.L) {
-  map = L.map("map", { maxZoom: 19, scrollWheelZoom: false }).setView(worldView, 2);
+  map = L.map("map", { maxZoom: 19, scrollWheelZoom: false, zoomControl: false }).setView(worldView, 2);
   deviceMarkerIcon = L.divIcon({ className: "device-map-pin", iconSize: [36, 36], iconAnchor: [18, 18] });
   const streets = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
@@ -89,7 +92,16 @@ if (window.L) {
       for (const control of buttons) control.setAttribute("aria-pressed", String(control === button));
     });
   }
+  const updateZoomControls = () => {
+    zoomIn.disabled = map.getZoom() >= map.getMaxZoom();
+    zoomOut.disabled = map.getZoom() <= map.getMinZoom();
+  };
+  zoomIn.addEventListener("click", () => map.zoomIn());
+  zoomOut.addEventListener("click", () => map.zoomOut());
+  map.on("zoomend zoomlevelschange", updateZoomControls);
+  updateZoomControls();
   mapModes.hidden = false;
+  mapZoom.hidden = false;
   if (window.ResizeObserver) {
     const mapResize = new ResizeObserver(() => {
       map.invalidateSize({ animate: false, debounceMoveend: true });
