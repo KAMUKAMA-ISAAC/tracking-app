@@ -60,3 +60,23 @@ dl { display: grid; gap: .5rem; font-variant-numeric: tabular-nums; }
   .dashboard { grid-template-columns: minmax(0, 1fr); }
   #map { min-height: 20rem; height: 55vh; }
 }
+
+.key-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-top: -.5rem;
+}
+.key-field input { border-start-end-radius: 0; border-end-end-radius: 0; }
+.key-field button {
+  display: grid;
+  place-items: center;
+  min-width: 2.75rem;
+  border-inline-start: 0;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+.key-field button[aria-pressed="true"] {
+  border-color: #a9bbb0;
+  color: var(--accent);
+  background: #edf2eb;
+}
