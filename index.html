@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Location Tracker</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <h1>Location Tracker</h1>
+      <button type="button" class="sign-out" id="sign-out" hidden>Lock dashboard</button>
+    </div>
+  </header>
+  <main class="dashboard">
+    <section class="sidebar" aria-labelledby="devices-title">
+      <h2 id="devices-title">Device tracking</h2>
+      <form id="unlock"><label for="access-key">Dashboard access key</label><input id="access-key" type="password" autocomplete="current-password" required><button type="submit" class="primary">Unlock dashboard</button><p id="access-message" role="status"></p></form>
+      <div id="controls" hidden>
+      <button type="button" id="create-invite" class="invite-button">Create sharing link</button>
+      <div id="invite-result" hidden><label for="invite-url">Link expires in one hour</label><input id="invite-url" type="url" readonly><button type="button" id="copy-invite">Copy link</button></div>
+      <label for="device-list">Recent devices</label>
+      <select id="device-list" disabled>
+        <option value="">Select a device</option>
+      </select>
+      <div class="actions">
+        <button type="button" class="primary" id="btn-follow" disabled>Start auto-follow</button>
+        <button type="button" id="btn-start-view" disabled>Load location</button>
+        <button type="button" id="btn-stop-follow" disabled>Stop tracking</button>
+      </div>
+      <div class="location-card">
+        <div id="status" class="status" role="status">Tracking is off</div>
+        <p id="location-display" class="location-display">Select a device to view its latest location.</p>
+      </div>
+    </div>
+    </section>
+    <section class="map-container" aria-labelledby="map-title">
+      <h2 id="map-title">Location map</h2>
+      <div id="map" role="region" aria-label="Device location map"></div>
+      <noscript>Enable JavaScript to view the location map.</noscript>
+    </section>
+  </main>
+</body>
+</html>
