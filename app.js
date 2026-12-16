@@ -111,8 +111,16 @@ function renderDevices(nextDevices) {
   devices = nextDevices;
   const placeholder = new Option(devices.length ? "Select a device" : "No devices sharing yet", "");
   deviceList.replaceChildren(placeholder);
-  for (const device of devices) {
-    deviceList.add(new Option("Device " + device.id.slice(0, 8), device.id));
+  const labelCounts = new Map();
+  for (const { name } of devices) {
+    if (!name) continue;
+    const label = name.toLowerCase();
+    labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1);
+  }
+  for (const { id, name } of devices) {
+    const shortId = id.slice(0, 8);
+    const label = name ? (labelCounts.get(name.toLowerCase()) > 1 ? name + " · " + shortId : name) : "Device " + shortId;
+    deviceList.add(new Option(label, id));
   }
   if (devices.some(device => device.id === current)) deviceList.value = current;
   if (current && !deviceList.value) {
