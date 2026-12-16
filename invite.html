@@ -20,12 +20,19 @@
     <div class="dashboard">
       <section class="panel stack sharing-panel" aria-labelledby="sharing-title">
         <h2 id="sharing-title">Location sharing</h2>
-        <p class="muted">Choose Start sharing, then allow location access if your browser asks. Keep this page open to send updates.</p>
+        <p class="muted">Choose how long to share, then select Start sharing and allow location access. Keep this page open and active to send updates.</p>
         <div class="location-card stack">
           <p id="info" class="status" role="status">Checking your invite…</p>
-          <p id="expiry-details" class="muted" hidden>Link expires at <time id="expiry-time"></time>.</p>
+          <p id="expiry-details" class="muted" hidden><span id="expiry-label">Start before</span> <time id="expiry-time"></time>.</p>
         </div>
         <div class="stack">
+          <label for="sharing-duration">Sharing duration</label>
+          <select id="sharing-duration" disabled>
+            <option value="30">30 minutes</option>
+            <option value="60" selected>1 hour</option>
+            <option value="120">2 hours</option>
+            <option value="until-stop">Until I stop sharing</option>
+          </select>
           <button type="button" class="primary" id="btn-start" disabled>Start sharing</button>
           <button type="button" id="btn-stop" disabled hidden>Stop sharing</button>
         </div>
