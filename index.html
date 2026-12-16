@@ -44,13 +44,28 @@
         <div id="controls" class="sidebar" hidden>
           <section class="panel stack" aria-labelledby="invite-title">
             <h2 id="invite-title">Invite someone</h2>
-            <p class="muted">Sharing links expire after one hour.</p>
-            <button type="button" id="create-invite" class="primary">Create sharing link</button>
+            <p class="muted">Share a link or let someone scan a QR code. Each invite lasts one hour.</p>
+            <div class="invite-actions">
+              <button type="button" id="create-invite" class="primary">Generate link</button>
+              <button type="button" id="create-qr">Generate QR code</button>
+            </div>
             <p id="invite-message" class="message" role="status"></p>
-            <div id="invite-result" class="stack" hidden>
-              <label for="invite-url">Sharing link</label>
-              <input id="invite-url" type="url" readonly>
-              <button type="button" id="copy-invite">Copy link</button>
+            <div id="invite-result" class="invite-result stack" hidden>
+              <p class="muted">Expires at <time id="invite-expiry"></time></p>
+              <label for="invite-url">Short sharing link</label>
+              <input id="invite-url" type="url" readonly spellcheck="false">
+              <div class="invite-actions">
+                <button type="button" id="copy-invite">Copy link</button>
+                <button type="button" id="share-invite" hidden>Share link</button>
+              </div>
+              <button type="button" id="show-qr" aria-controls="invite-qr" aria-expanded="false">Show QR code</button>
+              <div id="invite-qr" class="stack" hidden>
+                <img id="qr-image" class="invite-qr" alt="Scan to open the location-sharing invitation">
+                <div class="invite-actions">
+                  <a id="download-qr" class="button-link" download="location-invite.png">Download QR</a>
+                  <button type="button" id="share-qr" hidden>Share QR</button>
+                </div>
+              </div>
               <p id="copy-message" class="message" role="status"></p>
             </div>
           </section>
