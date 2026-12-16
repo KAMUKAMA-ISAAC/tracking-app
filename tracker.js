@@ -1,6 +1,9 @@
 const start = document.getElementById("btn-start");
 const stop = document.getElementById("btn-stop");
 const info = document.getElementById("info");
+const expiryDetails = document.getElementById("expiry-details");
+const expiryTime = document.getElementById("expiry-time");
+const mapMessage = document.getElementById("map-message");
 const token = window.location.hash.slice(1);
 function getDeviceId() {
   const storageKey = "location-tracker-device";
@@ -32,6 +35,9 @@ if (window.L) {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
   }).addTo(map);
+} else {
+  mapMessage.textContent = "The map could not load. You can still share your location.";
+  mapMessage.hidden = false;
 }
 
 async function api(body) {
@@ -82,6 +88,8 @@ function expireSharing() {
   sendTimer = undefined;
   start.disabled = true;
   stop.disabled = true;
+  stop.hidden = true;
+  expiryDetails.hidden = true;
   info.textContent = "This sharing link has expired. Ask the sender for a new link.";
 }
 
@@ -94,6 +102,7 @@ function startSharing() {
 
   info.textContent = "Waiting for your browser to confirm location access…";
   start.disabled = true;
+  stop.hidden = false;
   stop.disabled = false;
   watchId = navigator.geolocation.watchPosition(({ coords }) => {
     if (watchId === null || Date.now() >= expires) return;
@@ -107,6 +116,7 @@ function startSharing() {
       watchId = null;
       start.disabled = false;
       stop.disabled = true;
+      stop.hidden = true;
       info.textContent = "Location permission was declined. You can change it in your browser settings.";
       return;
     }
@@ -129,6 +139,7 @@ async function stopSharing() {
     await api({ action: "stop" });
     info.textContent = "You stopped sharing. Your location was removed from the dashboard.";
     start.disabled = false;
+    stop.hidden = true;
     if (marker) { marker.remove(); marker = null; }
     map?.setView([12, 0], 2);
   } catch {
@@ -149,6 +160,10 @@ async function verifyInvite() {
   }
   try {
     ({ expires } = await api());
+    const expiration = new Date(expires);
+    expiryTime.dateTime = expiration.toISOString();
+    expiryTime.textContent = expiration.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    expiryDetails.hidden = false;
     info.textContent = "Ready to share. Sharing ends when you stop or when the link expires.";
     start.disabled = false;
     expiryTimer = setTimeout(expireSharing, Math.max(0, expires - Date.now()));
@@ -165,7 +180,7 @@ window.addEventListener("pagehide", () => {
   clearTimeout(expiryTimer);
 });
 window.addEventListener("pageshow", (event) => {
-  if (event.persisted) { start.disabled = true; stop.disabled = true; verifyInvite(); }
+  if (event.persisted) { start.disabled = true; stop.disabled = true; stop.hidden = true; expiryDetails.hidden = true; verifyInvite(); }
 });
 
 verifyInvite();
