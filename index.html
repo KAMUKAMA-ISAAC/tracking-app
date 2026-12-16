@@ -93,16 +93,21 @@
           </section>
           <section class="panel stack" aria-labelledby="devices-title">
             <div class="section-heading">
-              <h2 id="devices-title">Recent devices</h2>
+              <h2 id="devices-title">Devices</h2>
               <button type="button" id="refresh-devices" class="quiet">Refresh</button>
             </div>
             <p id="devices-message" class="message" role="status"></p>
-            <label for="device-list">Device</label>
-            <select id="device-list" disabled><option value="">Select a device</option></select>
+            <details class="device-branch" open>
+              <summary>Sharing now</summary>
+              <ul id="device-list" class="device-tree-list" aria-label="Sharing devices">
+                <li class="muted">No devices sharing yet.</li>
+              </ul>
+            </details>
             <div class="actions">
               <button type="button" id="btn-start-view" disabled>View location</button>
               <button type="button" id="btn-follow" disabled>Auto-follow</button>
               <button type="button" id="btn-stop-follow" hidden>Stop viewing</button>
+              <button type="button" id="remove-device" class="device-remove" disabled>Remove device</button>
             </div>
             <div class="location-card stack">
               <p id="status" class="status" role="status">No device selected</p>
@@ -112,6 +117,12 @@
                 <div><dt>Coordinates</dt><dd id="location-coordinates"></dd></div>
               </dl>
             </div>
+            <details id="deletion-history" class="device-branch">
+              <summary>Deletion history</summary>
+              <p id="history-message" class="message" role="status"></p>
+              <ul id="history-list" class="device-tree-list" aria-label="Removed devices"></ul>
+              <button type="button" id="clear-history" class="device-remove" hidden>Clear history</button>
+            </details>
           </section>
         </div>
       </aside>
