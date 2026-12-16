@@ -8,7 +8,6 @@ const loadButton = document.getElementById("btn-start-view");
 const followButton = document.getElementById("btn-follow");
 const stopButton = document.getElementById("btn-stop-follow");
 const status = document.getElementById("status");
-const locationDisplay = document.getElementById("location-display");
 const unlockForm = document.getElementById("unlock");
 const accessKey = document.getElementById("access-key");
 const keyVisibility = document.getElementById("key-visibility");
@@ -201,7 +200,7 @@ function renderDevices(nextDevices) {
 }
 
 async function loadDeletionHistory() {
-  if (!key) return;
+  if (!key || clearHistory.disabled) return;
   const version = ++historyVersion;
   historyMessage.textContent = "Loading history…";
   try {
@@ -237,6 +236,7 @@ async function removeSelectedDevice() {
     if (currentSession !== session) return;
     refreshRequest?.abort();
     refreshRequest = null;
+    refreshButton.disabled = false;
     renderDevices(devices.filter(({ id }) => id !== device.id));
     devicesMessage.textContent = removed ? "Device removed and sharing ended." : "This device is already off the map.";
     if (history.open) loadDeletionHistory();
@@ -288,7 +288,6 @@ function resetTracking(message = selectedDeviceId ? "Ready to view location" : "
   details.hidden = true;
   centerMap.hidden = true;
   status.textContent = message;
-  locationDisplay.textContent = selectedDeviceId ? "View the latest report or turn on auto-follow." : "Shared locations will appear in the device list.";
   if (marker) { marker.remove(); marker = null; }
   if (!focusOnMyLocation) map?.setView(worldView, 2);
 }
@@ -364,7 +363,6 @@ async function viewLocation(follow, recenter = true) {
       }
     }
     status.textContent = follow ? "Auto-follow is on" : "Last reported location";
-    locationDisplay.textContent = follow ? "Checking for new reports every five seconds." : "";
     const updated = new Date(point.timestamp);
     locationTime.dateTime = updated.toISOString();
     locationTime.textContent = updated.toLocaleString();
@@ -377,7 +375,6 @@ async function viewLocation(follow, recenter = true) {
     details.hidden = true;
     centerMap.hidden = true;
     status.textContent = error.message;
-    locationDisplay.textContent = follow ? "Checking again in five seconds." : "";
   } finally {
     if (follow && !request.signal.aborted) followTimer = setTimeout(() => viewLocation(true, false), 5000);
   }
@@ -462,6 +459,7 @@ history.addEventListener("toggle", () => {
   if (history.open) loadDeletionHistory();
 });
 clearHistory.addEventListener("click", async () => {
+  if (clearHistory.disabled || !key) return;
   if (!window.confirm("Clear the deletion history? Removed devices will stay off the map.")) return;
   const version = ++historyVersion;
   clearHistory.disabled = true;
@@ -475,7 +473,7 @@ clearHistory.addEventListener("click", async () => {
   } catch (error) {
     if (version === historyVersion) historyMessage.textContent = error.message;
   } finally {
-    clearHistory.disabled = false;
+    if (version === historyVersion) clearHistory.disabled = false;
   }
 });
 loadButton.addEventListener("click", () => viewLocation(false));
