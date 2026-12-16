@@ -11,28 +11,33 @@
   <script src="tracker.js" defer></script>
 </head>
 <body>
-  <header class="site-header">
-    <div class="header-inner">
-      <h1>Location Tracker</h1>
-    </div>
-  </header>
-  <main class="dashboard">
-    <section class="sidebar" aria-labelledby="sharing-title">
-      <h2 id="sharing-title">Share your location</h2>
-      <p class="share-instructions">The person who sent you this link can see your latest location while you share. Start sharing below, then allow location access in your browser. Use Stop sharing to remove your last location from the dashboard.</p>
-      <div class="actions">
-        <button type="button" class="primary" id="btn-start" disabled>Start sharing my location</button>
-        <button type="button" id="btn-stop" disabled>Stop sharing</button>
-      </div>
-      <div class="location-card">
-        <p id="info" class="location-display" role="status">Checking your invite…</p>
-      </div>
-    </section>
+  <header class="site-header"><div class="header-inner"><span class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/></svg></span> Location Tracker</span></div></header>
+  <main class="workspace">
+    <header class="page-header">
+      <h1>Share your location</h1>
+      <p>The person who sent you this link can view your latest location after you choose to share.</p>
+    </header>
+    <div class="dashboard">
+      <section class="panel stack sharing-panel" aria-labelledby="sharing-title">
+        <h2 id="sharing-title">Location sharing</h2>
+        <p class="muted">Choose Start sharing, then allow location access if your browser asks. Keep this page open to send updates.</p>
+        <div class="location-card stack">
+          <p id="info" class="status" role="status">Checking your invite…</p>
+          <p id="expiry-details" class="muted" hidden>Link expires at <time id="expiry-time"></time>.</p>
+        </div>
+        <div class="stack">
+          <button type="button" class="primary" id="btn-start" disabled>Start sharing</button>
+          <button type="button" id="btn-stop" disabled hidden>Stop sharing</button>
+        </div>
+        <p class="muted">Use Stop sharing to remove your last location from the dashboard.</p>
+      </section>
     <section class="map-container" aria-labelledby="map-title">
-      <h2 id="map-title">Location map</h2>
+      <div class="map-header"><h2 id="map-title">Your location</h2></div>
       <div id="map" role="region" aria-label="Your location map"></div>
+      <p id="map-message" class="map-message" role="status" hidden></p>
       <noscript>Enable JavaScript to view the location map.</noscript>
     </section>
+    </div>
   </main>
 </body>
 </html>

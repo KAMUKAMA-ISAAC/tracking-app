@@ -6,6 +6,8 @@ const status = document.getElementById("status");
 const locationDisplay = document.getElementById("location-display");
 const unlockForm = document.getElementById("unlock");
 const accessKey = document.getElementById("access-key");
+const keyVisibility = document.getElementById("key-visibility");
+const keyVisibilitySlash = document.getElementById("key-visibility-slash");
 const accessMessage = document.getElementById("access-message");
 const controls = document.getElementById("controls");
 const signOut = document.getElementById("sign-out");
@@ -13,6 +15,17 @@ const createInvite = document.getElementById("create-invite");
 const inviteResult = document.getElementById("invite-result");
 const inviteUrl = document.getElementById("invite-url");
 const copyInvite = document.getElementById("copy-invite");
+const unlockPanel = document.getElementById("unlock-panel");
+const refreshButton = document.getElementById("refresh-devices");
+const devicesMessage = document.getElementById("devices-message");
+const inviteMessage = document.getElementById("invite-message");
+const copyMessage = document.getElementById("copy-message");
+const details = document.getElementById("location-details");
+const locationTime = document.getElementById("location-time");
+const locationCoordinates = document.getElementById("location-coordinates");
+const centerMap = document.getElementById("center-map");
+const mapModes = document.getElementById("map-modes");
+const mapMessage = document.getElementById("map-message");
 const worldView = [12, 0];
 
 let key = "";
@@ -22,15 +35,52 @@ let marker;
 let refreshTimer;
 let followTimer;
 let locationRequest;
+let refreshRequest;
+let session = 0;
 
 if (window.L) {
-  map = L.map("map").setView(worldView, 2);
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  map = L.map("map", { maxZoom: 19 }).setView(worldView, 2);
+  const streets = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
-  }).addTo(map);
+  });
+  const esri = "https://server.arcgisonline.com/ArcGIS/rest/services/";
+  const imagery = L.tileLayer(esri + "World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 19,
+    attribution: "Imagery &copy; Esri, Vantor, Earthstar Geographics, and the GIS User Community",
+  });
+  const roads = L.tileLayer(esri + "Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 19, opacity: 0.85, zIndex: 2, attribution: "Roads and labels &copy; Esri",
+  });
+  const labels = L.tileLayer(esri + "Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 19, zIndex: 3, attribution: "Roads and labels &copy; Esri",
+  });
+  const layers = { map: [streets], satellite: [imagery], hybrid: [imagery, roads, labels] };
+  let mode = "map";
+  streets.addTo(map);
+  for (const layer of [streets, imagery]) {
+    layer.on("tileerror", () => {
+      if (!map.hasLayer(layer)) return;
+      mapMessage.textContent = "Some map tiles could not load. Try another view or zoom level.";
+      mapMessage.hidden = false;
+    });
+  }
+  const buttons = mapModes.querySelectorAll("button");
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const next = button.dataset.layer;
+      if (next === mode) return;
+      for (const layer of layers[mode]) if (!layers[next].includes(layer)) map.removeLayer(layer);
+      for (const layer of layers[next]) if (!map.hasLayer(layer)) layer.addTo(map);
+      mode = next;
+      mapMessage.hidden = true;
+      for (const control of buttons) control.setAttribute("aria-pressed", String(control === button));
+    });
+  }
+  mapModes.hidden = false;
 } else {
-  document.getElementById("map").textContent = "The map could not load.";
+  mapMessage.textContent = "The map could not load. Reported coordinates are still available after unlocking.";
+  mapMessage.hidden = false;
 }
 
 async function api(query, options = {}) {
@@ -52,28 +102,37 @@ function renderDevices(nextDevices) {
   const placeholder = new Option(devices.length ? "Select a device" : "No devices sharing yet", "");
   deviceList.replaceChildren(placeholder);
   for (const device of devices) {
-    const time = new Date(device.last_seen).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    deviceList.add(new Option("Device " + device.id.slice(0, 8) + " · " + time, device.id));
+    deviceList.add(new Option("Device " + device.id.slice(0, 8), device.id));
   }
   if (devices.some(device => device.id === current)) deviceList.value = current;
   if (current && !deviceList.value) {
-    resetTracking("Location sharing ended");
+    resetTracking("No location available for this device");
   }
   deviceList.disabled = !devices.length;
   loadButton.disabled = !deviceList.value;
   followButton.disabled = !deviceList.value;
 }
 
-async function refreshDevices() {
-  const activeKey = key;
-  if (!activeKey) return;
+async function refreshDevices(manual = false) {
+  if (!key || refreshRequest) return;
+  clearTimeout(refreshTimer);
+  const request = new AbortController();
+  refreshRequest = request;
+  refreshButton.disabled = true;
+  if (manual) devicesMessage.textContent = "Refreshing…";
   try {
-    const result = await api({ recent: 1 });
-    if (key === activeKey) renderDevices(result);
+    const result = await api({ recent: 1 }, { signal: request.signal });
+    if (request.signal.aborted) return;
+    renderDevices(result);
+    devicesMessage.textContent = manual ? (result.length ? "Device list updated." : "No devices have shared a location yet.") : "";
   } catch (error) {
-    if (key === activeKey) status.textContent = error.message;
+    if (!request.signal.aborted) devicesMessage.textContent = error.message;
   } finally {
-    if (key === activeKey) refreshTimer = setTimeout(refreshDevices, 15000);
+    if (refreshRequest === request) {
+      refreshRequest = null;
+      refreshButton.disabled = false;
+      refreshTimer = setTimeout(refreshDevices, 15000);
+    }
   }
 }
 
@@ -83,23 +142,25 @@ function stopPendingLocation() {
   locationRequest = null;
 }
 
-function resetTracking(message = "Tracking is off") {
+function resetTracking(message = deviceList.value ? "Ready to view location" : "No device selected") {
   stopPendingLocation();
-  stopButton.disabled = true;
+  stopButton.hidden = true;
+  details.hidden = true;
+  centerMap.hidden = true;
   status.textContent = message;
-  locationDisplay.textContent = "Select a device to view its latest location.";
+  locationDisplay.textContent = deviceList.value ? "View the latest report or turn on auto-follow." : "Shared locations will appear in the device list.";
   if (marker) { marker.remove(); marker = null; }
   map?.setView(worldView, 2);
 }
 
-async function viewLocation(follow) {
+async function viewLocation(follow, recenter = true) {
   const id = deviceList.value;
   if (!id) return;
   stopPendingLocation();
   const request = new AbortController();
   locationRequest = request;
-  stopButton.disabled = false;
-  status.textContent = follow ? "Auto-follow is on" : "Loading location…";
+  stopButton.hidden = false;
+  if (recenter) status.textContent = "Loading location…";
   try {
     const point = await api({ id, latest: 1 }, { signal: request.signal });
     if (request.signal.aborted) return;
@@ -107,24 +168,43 @@ async function viewLocation(follow) {
     if (map) {
       if (marker) marker.setLatLng(coordinates);
       else marker = L.marker(coordinates).addTo(map);
-      map.setView(coordinates, Math.max(map.getZoom(), 15));
+      if (recenter || !map.getBounds().contains(coordinates)) map.setView(coordinates, Math.max(map.getZoom(), 15));
     }
     status.textContent = follow ? "Auto-follow is on" : "Last reported location";
-    locationDisplay.textContent = coordinates.map(value => value.toFixed(5)).join(", ") +
-      " · " + new Date(point.timestamp).toLocaleString();
+    locationDisplay.textContent = follow ? "Checking for new reports every five seconds." : "";
+    const updated = new Date(point.timestamp);
+    locationTime.dateTime = updated.toISOString();
+    locationTime.textContent = updated.toLocaleString();
+    locationCoordinates.textContent = coordinates.map(value => value.toFixed(5)).join(", ");
+    details.hidden = false;
+    centerMap.hidden = !marker;
   } catch (error) {
     if (request.signal.aborted) return;
     if (marker) { marker.remove(); marker = null; }
+    details.hidden = true;
+    centerMap.hidden = true;
     status.textContent = error.message;
     locationDisplay.textContent = follow ? "Checking again in five seconds." : "";
   } finally {
-    if (follow && !request.signal.aborted) followTimer = setTimeout(() => viewLocation(true), 5000);
+    if (follow && !request.signal.aborted) followTimer = setTimeout(() => viewLocation(true, false), 5000);
   }
 }
 
+function setKeyVisible(visible) {
+  accessKey.type = visible ? "text" : "password";
+  keyVisibility.setAttribute("aria-pressed", String(visible));
+  keyVisibilitySlash.toggleAttribute("hidden", !visible);
+}
+
+keyVisibility.addEventListener("click", () => setKeyVisible(accessKey.type === "password"));
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) setKeyVisible(false);
+});
+
 unlockForm.addEventListener("submit", async event => {
   event.preventDefault();
-  const button = unlockForm.querySelector("button");
+  const button = unlockForm.querySelector('button[type="submit"]');
+  setKeyVisible(false);
   button.disabled = true;
   accessMessage.textContent = "Checking access…";
   try {
@@ -132,7 +212,8 @@ unlockForm.addEventListener("submit", async event => {
     renderDevices(await api({ recent: 1 }, { token }));
     key = token;
     accessKey.value = "";
-    unlockForm.hidden = true;
+    session++;
+    unlockPanel.hidden = true;
     controls.hidden = false;
     signOut.hidden = false;
     accessMessage.textContent = "";
@@ -145,7 +226,12 @@ unlockForm.addEventListener("submit", async event => {
 });
 
 signOut.addEventListener("click", () => {
+  session++;
   key = "";
+  refreshRequest?.abort();
+  refreshRequest = null;
+  refreshButton.disabled = false;
+  createInvite.disabled = false;
   clearTimeout(refreshTimer);
   resetTracking();
   renderDevices([]);
@@ -153,7 +239,9 @@ signOut.addEventListener("click", () => {
   inviteUrl.value = "";
   controls.hidden = true;
   signOut.hidden = true;
-  unlockForm.hidden = false;
+  inviteMessage.textContent = "";
+  devicesMessage.textContent = "";
+  unlockPanel.hidden = false;
   accessKey.focus();
 });
 deviceList.addEventListener("change", () => {
@@ -164,31 +252,42 @@ deviceList.addEventListener("change", () => {
 loadButton.addEventListener("click", () => viewLocation(false));
 followButton.addEventListener("click", () => viewLocation(true));
 stopButton.addEventListener("click", () => resetTracking());
+refreshButton.addEventListener("click", () => refreshDevices(true));
+centerMap.addEventListener("click", event => {
+  event.preventDefault();
+  if (marker) map.setView(marker.getLatLng(), Math.max(map.getZoom(), 15));
+});
 
 createInvite.addEventListener("click", async () => {
-  const activeKey = key;
+  const inviteSession = session;
   createInvite.disabled = true;
   inviteResult.hidden = true;
+  inviteMessage.textContent = "Creating link…";
+  copyMessage.textContent = "";
   try {
     const { token } = await api({ invite: 1 }, { method: "POST" });
-    if (key !== activeKey) return;
+    if (session !== inviteSession) return;
     const url = new URL("invite.html", window.location.href);
     url.hash = token;
     inviteUrl.value = url.href;
-    copyInvite.textContent = "Copy link";
+    inviteMessage.textContent = "";
     inviteResult.hidden = false;
   } catch (error) {
-    if (key === activeKey) status.textContent = error.message;
+    if (session === inviteSession) inviteMessage.textContent = error.message;
   } finally {
-    createInvite.disabled = false;
+    if (session === inviteSession) createInvite.disabled = false;
   }
 });
 
 copyInvite.addEventListener("click", async () => {
+  const link = inviteUrl.value;
   try {
-    await navigator.clipboard.writeText(inviteUrl.value);
-    copyInvite.textContent = "Copied";
+    await navigator.clipboard.writeText(link);
+    if (inviteUrl.value === link) copyMessage.textContent = "Link copied.";
   } catch {
+    if (inviteUrl.value !== link) return;
+    inviteUrl.focus();
     inviteUrl.select();
+    copyMessage.textContent = "Link selected. Use your device’s Copy command.";
   }
 });

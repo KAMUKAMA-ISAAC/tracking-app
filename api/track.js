@@ -1,7 +1,8 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { BlobPreconditionFailedError, get, put } from "@vercel/blob";
 
-const statePath = "current-locations.json";
+const preview = process.env.VERCEL_ENV === "preview" || Boolean(process.env.TRACKER_PREVIEW_ADMIN_KEY);
+const statePath = preview ? "preview/current-locations.json" : "current-locations.json";
 const hour = 60 * 60 * 1000;
 const maxDevices = 3;
 const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -109,15 +110,23 @@ async function sharingRequest(request, url, invite) {
 
 export default {
   async fetch(request) {
-    const key = process.env.TRACKER_ADMIN_KEY;
-    const inviteKey = process.env.TRACKER_INVITE_SECRET || (key?.length >= 24 ? key : null);
-    if (!/^[^\s]{12,512}$/.test(key ?? "") || !inviteKey || inviteKey.length < 24 || !process.env.BLOB_READ_WRITE_TOKEN) {
+    const url = new URL(request.url);
+    const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
+    const key = preview ? process.env.TRACKER_PREVIEW_ADMIN_KEY : process.env.TRACKER_ADMIN_KEY;
+    // Use a distinct signing key for preview invitations.
+    const inviteKey = preview
+      ? blobToken && createHmac("sha256", blobToken).update("location-tracker:preview-invites:v1").digest("hex")
+      : process.env.TRACKER_INVITE_SECRET || (key?.length >= 24 ? key : null);
+    const configured = /^[^\s]{12,512}$/.test(key ?? "") && Boolean(inviteKey && inviteKey.length >= 24 && blobToken);
+    if (request.method === "GET" && url.searchParams.has("health")) {
+      return json({ configured }, configured ? 200 : 503);
+    }
+    if (!configured) {
       return json({ message: "Tracking setup is incomplete. The dashboard owner needs to configure access and storage." }, 503);
     }
     const token = request.headers.get("Authorization")?.match(/^Bearer ([^\s]{1,512})$/i)?.[1];
     if (!token) return json({ message: "Dashboard access or a valid invite is required." }, 401);
 
-    const url = new URL(request.url);
     try {
       if (matches(token, key)) return await dashboardRequest(request, url, inviteKey);
       const invite = validateInvite(token, inviteKey);

@@ -12,38 +12,85 @@
 </head>
 <body>
   <header class="site-header">
-    <div class="header-inner">
-      <h1>Location Tracker</h1>
-      <button type="button" class="sign-out" id="sign-out" hidden>Lock dashboard</button>
+    <div class="header-inner"><span class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/></svg></span> Location Tracker</span>
+      <button type="button" id="sign-out" class="quiet" hidden>Lock dashboard</button>
     </div>
   </header>
-  <main class="dashboard">
-    <section class="sidebar" aria-labelledby="devices-title">
-      <h2 id="devices-title">Device tracking</h2>
-      <form id="unlock"><label for="access-key">Dashboard access key</label><input id="access-key" type="password" autocomplete="current-password" required><button type="submit" class="primary">Unlock dashboard</button><p id="access-message" role="status"></p></form>
-      <div id="controls" hidden>
-      <button type="button" id="create-invite" class="invite-button">Create sharing link</button>
-      <div id="invite-result" hidden><label for="invite-url">Link expires in one hour</label><input id="invite-url" type="url" readonly><button type="button" id="copy-invite">Copy link</button></div>
-      <label for="device-list">Recent devices</label>
-      <select id="device-list" disabled>
-        <option value="">Select a device</option>
-      </select>
-      <div class="actions">
-        <button type="button" class="primary" id="btn-follow" disabled>Start auto-follow</button>
-        <button type="button" id="btn-start-view" disabled>Load location</button>
-        <button type="button" id="btn-stop-follow" disabled>Stop tracking</button>
-      </div>
-      <div class="location-card">
-        <div id="status" class="status" role="status">Tracking is off</div>
-        <p id="location-display" class="location-display">Select a device to view its latest location.</p>
-      </div>
-    </div>
-    </section>
+  <main class="workspace">
+    <header class="page-header">
+      <h1>Location dashboard</h1>
+      <p>Create an invitation and view the locations people choose to share.</p>
+    </header>
+    <div class="dashboard">
+      <aside class="sidebar" aria-label="Dashboard controls">
+        <section id="unlock-panel" class="panel" aria-labelledby="access-title">
+          <h2 id="access-title">Dashboard access</h2>
+          <form id="unlock" class="stack">
+            <label for="access-key">Access key</label>
+            <div class="key-field">
+              <input id="access-key" type="password" autocomplete="current-password" required>
+              <button type="button" id="key-visibility" aria-label="Show access key" aria-controls="access-key" aria-pressed="false">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/>
+                  <circle cx="12" cy="12" r="2.5"/>
+                  <path id="key-visibility-slash" d="m4 4 16 16" hidden/>
+                </svg>
+              </button>
+            </div>
+            <button type="submit" class="primary">Unlock dashboard</button>
+            <p id="access-message" class="message" role="status"></p>
+          </form>
+        </section>
+        <div id="controls" class="sidebar" hidden>
+          <section class="panel stack" aria-labelledby="invite-title">
+            <h2 id="invite-title">Invite someone</h2>
+            <p class="muted">Sharing links expire after one hour.</p>
+            <button type="button" id="create-invite" class="primary">Create sharing link</button>
+            <p id="invite-message" class="message" role="status"></p>
+            <div id="invite-result" class="stack" hidden>
+              <label for="invite-url">Sharing link</label>
+              <input id="invite-url" type="url" readonly>
+              <button type="button" id="copy-invite">Copy link</button>
+              <p id="copy-message" class="message" role="status"></p>
+            </div>
+          </section>
+          <section class="panel stack" aria-labelledby="devices-title">
+            <div class="section-heading">
+              <h2 id="devices-title">Recent devices</h2>
+              <button type="button" id="refresh-devices" class="quiet">Refresh</button>
+            </div>
+            <p id="devices-message" class="message" role="status"></p>
+            <label for="device-list">Device</label>
+            <select id="device-list" disabled><option value="">Select a device</option></select>
+            <div class="actions">
+              <button type="button" id="btn-start-view" disabled>View location</button>
+              <button type="button" id="btn-follow" disabled>Auto-follow</button>
+              <button type="button" id="btn-stop-follow" hidden>Stop viewing</button>
+            </div>
+            <div class="location-card stack">
+              <p id="status" class="status" role="status">No device selected</p>
+              <p id="location-display" class="muted">Select a device to view its latest location.</p>
+              <dl id="location-details" hidden>
+                <div><dt>Last reported</dt><dd><time id="location-time"></time></dd></div>
+                <div><dt>Coordinates</dt><dd id="location-coordinates"></dd></div>
+              </dl>
+              <a id="center-map" class="text-button" href="#map" hidden>Center map</a>
+            </div>
+          </section>
+        </div>
+      </aside>
     <section class="map-container" aria-labelledby="map-title">
-      <h2 id="map-title">Location map</h2>
+      <div class="map-header"><h2 id="map-title">Location map</h2>
+        <div id="map-modes" class="map-modes" role="group" aria-label="Map view" hidden>
+          <button type="button" data-layer="map" aria-pressed="true">Map</button>
+          <button type="button" data-layer="satellite" aria-pressed="false">Satellite</button>
+          <button type="button" data-layer="hybrid" aria-pressed="false">Hybrid</button>
+        </div></div>
       <div id="map" role="region" aria-label="Device location map"></div>
+      <p id="map-message" class="map-message" role="status" hidden></p>
       <noscript>Enable JavaScript to view the location map.</noscript>
     </section>
+    </div>
   </main>
 </body>
 </html>
