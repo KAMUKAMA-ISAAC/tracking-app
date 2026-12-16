@@ -12,6 +12,14 @@ const accessMessage = document.getElementById("access-message");
 const controls = document.getElementById("controls");
 const signOut = document.getElementById("sign-out");
 const createInvite = document.getElementById("create-invite");
+const createQr = document.getElementById("create-qr");
+const inviteExpiry = document.getElementById("invite-expiry");
+const shareInvite = document.getElementById("share-invite");
+const showQr = document.getElementById("show-qr");
+const qrPanel = document.getElementById("invite-qr");
+const qrImage = document.getElementById("qr-image");
+const downloadQr = document.getElementById("download-qr");
+const shareQr = document.getElementById("share-qr");
 const inviteResult = document.getElementById("invite-result");
 const inviteUrl = document.getElementById("invite-url");
 const copyInvite = document.getElementById("copy-invite");
@@ -37,6 +45,8 @@ let followTimer;
 let locationRequest;
 let refreshRequest;
 let session = 0;
+let inviteTimer;
+let qrFile;
 
 if (window.L) {
   map = L.map("map", { maxZoom: 19 }).setView(worldView, 2);
@@ -232,11 +242,11 @@ signOut.addEventListener("click", () => {
   refreshRequest = null;
   refreshButton.disabled = false;
   createInvite.disabled = false;
+  createQr.disabled = false;
   clearTimeout(refreshTimer);
   resetTracking();
   renderDevices([]);
-  inviteResult.hidden = true;
-  inviteUrl.value = "";
+  clearInvite();
   controls.hidden = true;
   signOut.hidden = true;
   inviteMessage.textContent = "";
@@ -258,25 +268,93 @@ centerMap.addEventListener("click", event => {
   if (marker) map.setView(marker.getLatLng(), Math.max(map.getZoom(), 15));
 });
 
-createInvite.addEventListener("click", async () => {
-  const inviteSession = session;
-  createInvite.disabled = true;
+function setQrVisible(visible) {
+  qrPanel.hidden = !visible;
+  showQr.setAttribute("aria-expanded", String(visible));
+  showQr.textContent = visible ? "Hide QR code" : "Show QR code";
+}
+
+function clearInvite() {
+  clearTimeout(inviteTimer);
   inviteResult.hidden = true;
-  inviteMessage.textContent = "Creating link…";
+  inviteUrl.value = "";
+  qrFile = undefined;
+  qrImage.removeAttribute("src");
+  downloadQr.removeAttribute("href");
   copyMessage.textContent = "";
+  setQrVisible(false);
+}
+
+async function generateInvite(withQr) {
+  const inviteSession = session;
+  createInvite.disabled = createQr.disabled = true;
+  clearInvite();
+  inviteMessage.textContent = "Preparing invite…";
   try {
-    const { token } = await api({ invite: 1 }, { method: "POST" });
+    const { link, qr, expires } = await api({ invite: 1 }, { method: "POST" });
     if (session !== inviteSession) return;
-    const url = new URL("invite.html", window.location.href);
-    url.hash = token;
+    const url = new URL(link);
+    if (url.origin !== window.location.origin || url.pathname !== "/i" ||
+        !/^#[\w-]{30}$/.test(url.hash) || !/^data:image\/png;base64,[\w+/=]+$/.test(qr) ||
+        !Number.isFinite(expires) || expires <= Date.now()) {
+      throw new Error("Could not prepare this invite. Please try again.");
+    }
     inviteUrl.value = url.href;
-    inviteMessage.textContent = "";
+    qrImage.src = qr;
+    downloadQr.href = qr;
+    shareInvite.hidden = typeof navigator.share !== "function";
+    shareQr.hidden = true;
+    if (typeof navigator.share === "function" && typeof navigator.canShare === "function" && typeof File === "function") {
+      const png = Uint8Array.from(atob(qr.split(",")[1]), character => character.charCodeAt(0));
+      const file = new File([png], "location-invite.png", { type: "image/png" });
+      if (navigator.canShare({ files: [file] })) {
+        qrFile = file;
+        shareQr.hidden = false;
+      }
+    }
+    const expiry = new Date(expires);
+    inviteExpiry.dateTime = expiry.toISOString();
+    inviteExpiry.textContent = expiry.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    inviteTimer = setTimeout(() => {
+      clearInvite();
+      inviteMessage.textContent = "This invite expired. Generate a new one to share.";
+    }, expires - Date.now());
+    setQrVisible(withQr);
+    inviteMessage.textContent = "Invite ready.";
     inviteResult.hidden = false;
   } catch (error) {
-    if (session === inviteSession) inviteMessage.textContent = error.message;
+    if (session === inviteSession) {
+      clearInvite();
+      inviteMessage.textContent = error.message;
+    }
   } finally {
-    if (session === inviteSession) createInvite.disabled = false;
+    if (session === inviteSession) createInvite.disabled = createQr.disabled = false;
   }
+}
+
+createInvite.addEventListener("click", () => generateInvite(false));
+createQr.addEventListener("click", () => generateInvite(true));
+showQr.addEventListener("click", () => setQrVisible(qrPanel.hidden));
+
+async function shareInvitation(data, fallbackMessage) {
+  const link = inviteUrl.value;
+  if (!link) return;
+  try {
+    await navigator.share(data);
+  } catch (error) {
+    if (error.name !== "AbortError" && inviteUrl.value === link) copyMessage.textContent = fallbackMessage;
+  }
+}
+
+shareInvite.addEventListener("click", () => shareInvitation(
+  { title: "Location sharing invite", url: inviteUrl.value },
+  "Could not share the link directly. Use Copy link to send it."
+));
+shareQr.addEventListener("click", () => {
+  if (qrFile) shareInvitation(
+    { title: "Location sharing invite", files: [qrFile] },
+    "Could not share the QR code directly. Download it to send it as an image."
+  );
 });
 
 copyInvite.addEventListener("click", async () => {
