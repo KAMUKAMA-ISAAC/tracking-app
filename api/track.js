@@ -1,9 +1,12 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import QRCode from "qrcode";
 import { BlobPreconditionFailedError, get, put } from "@vercel/blob";
 
 const preview = process.env.VERCEL_ENV === "preview" || Boolean(process.env.TRACKER_PREVIEW_ADMIN_KEY);
 const statePath = preview ? "preview/current-locations.json" : "current-locations.json";
 const hour = 60 * 60 * 1000;
+const invitePayloadBytes = 10;
+const inviteSignatureBytes = 12;
 const maxDevices = 3;
 const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
@@ -23,12 +26,30 @@ function sign(value, key) {
   return createHmac("sha256", key).update("location-invite:" + value).digest("base64url");
 }
 
+function compactSignature(payload, key) {
+  return createHmac("sha256", key).update("location-invite-v2:").update(payload)
+    .digest().subarray(0, inviteSignatureBytes);
+}
+
 function createInvite(key) {
-  const payload = (Date.now() + hour) + "." + randomBytes(18).toString("base64url");
-  return payload + "." + sign(payload, key);
+  const expiresAt = Math.floor((Date.now() + hour) / 1000);
+  const payload = randomBytes(invitePayloadBytes);
+  payload.writeUInt32BE(expiresAt);
+  const token = Buffer.concat([payload, compactSignature(payload, key)]).toString("base64url");
+  return { token, expires: expiresAt * 1000 };
 }
 
 function validateInvite(token, key) {
+  if (/^[\w-]{30}$/.test(token)) {
+    const decoded = Buffer.from(token, "base64url");
+    if (decoded.length !== invitePayloadBytes + inviteSignatureBytes ||
+        decoded.toString("base64url") !== token) return null;
+    const payload = decoded.subarray(0, invitePayloadBytes);
+    const signature = decoded.subarray(invitePayloadBytes);
+    const expires = payload.readUInt32BE() * 1000;
+    if (expires <= Date.now() || !timingSafeEqual(compactSignature(payload, key), signature)) return null;
+    return { expires, nonce: payload.toString("base64url") };
+  }
   if (!/^\d{13}\.[\w-]{24}\.[\w-]{43}$/.test(token)) return null;
   const [expires, nonce, signature] = token.split(".");
   if (Number(expires) <= Date.now() || !matches(sign(expires + "." + nonce, key), signature)) return null;
@@ -72,7 +93,11 @@ async function updateState(id, replacement) {
 
 async function dashboardRequest(request, url, inviteKey) {
   if (request.method === "POST" && url.searchParams.has("invite")) {
-    return json({ token: createInvite(inviteKey) });
+    const invite = createInvite(inviteKey);
+    const link = new URL("/i", url.origin);
+    link.hash = invite.token;
+    const qr = await QRCode.toDataURL(link.href, { margin: 4, scale: 10, errorCorrectionLevel: "M" });
+    return json({ ...invite, link: link.href, qr });
   }
   if (request.method !== "GET") return json({ message: "Unsupported dashboard action." }, 405);
   const points = activePoints((await readState()).points);
