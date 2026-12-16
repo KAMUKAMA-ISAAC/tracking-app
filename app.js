@@ -32,6 +32,8 @@ const details = document.getElementById("location-details");
 const locationTime = document.getElementById("location-time");
 const locationCoordinates = document.getElementById("location-coordinates");
 const centerMap = document.getElementById("center-map");
+const myLocationButton = document.getElementById("my-location");
+const myLocationMessage = document.getElementById("my-location-message");
 const mapModes = document.getElementById("map-modes");
 const mapZoom = document.getElementById("map-zoom");
 const zoomIn = document.getElementById("zoom-in");
@@ -44,6 +46,10 @@ let devices = [];
 let map;
 let marker;
 let deviceMarkerIcon;
+let myLocationDot;
+let myLocationAccuracy;
+let myLocationRequest = 0;
+let focusOnMyLocation = false;
 let refreshTimer;
 let followTimer;
 let locationRequest;
@@ -54,6 +60,9 @@ let qrFile;
 
 if (window.L) {
   map = L.map("map", { maxZoom: 19, scrollWheelZoom: false, zoomControl: false }).setView(worldView, 2);
+  const myLocationPane = map.createPane("my-location-dot");
+  myLocationPane.style.zIndex = "625";
+  myLocationPane.style.pointerEvents = "none";
   deviceMarkerIcon = L.divIcon({ className: "device-map-pin", iconSize: [36, 36], iconAnchor: [18, 18] });
   const streets = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
@@ -102,6 +111,7 @@ if (window.L) {
   updateZoomControls();
   mapModes.hidden = false;
   mapZoom.hidden = false;
+  myLocationButton.hidden = false;
   if (window.ResizeObserver) {
     const mapResize = new ResizeObserver(() => {
       map.invalidateSize({ animate: false, debounceMoveend: true });
@@ -188,7 +198,54 @@ function resetTracking(message = deviceList.value ? "Ready to view location" : "
   status.textContent = message;
   locationDisplay.textContent = deviceList.value ? "View the latest report or turn on auto-follow." : "Shared locations will appear in the device list.";
   if (marker) { marker.remove(); marker = null; }
-  map?.setView(worldView, 2);
+  if (!focusOnMyLocation) map?.setView(worldView, 2);
+}
+
+function cancelMyLocationRequest() {
+  myLocationRequest++;
+  myLocationButton.disabled = false;
+  myLocationMessage.textContent = "";
+}
+
+function viewMyLocation() {
+  if (!map || myLocationButton.disabled) return;
+  if (!navigator.geolocation) {
+    myLocationMessage.textContent = "Location access is unavailable in this browser.";
+    return;
+  }
+  const request = ++myLocationRequest;
+  myLocationButton.disabled = true;
+  myLocationMessage.textContent = "Finding your location…";
+
+  navigator.geolocation.getCurrentPosition(({ coords }) => {
+    if (request !== myLocationRequest) return;
+    cancelMyLocationRequest();
+    const coordinate = [coords.latitude, coords.longitude];
+    if (myLocationDot) {
+      myLocationDot.setLatLng(coordinate);
+      myLocationAccuracy.setLatLng(coordinate).setRadius(coords.accuracy);
+    } else {
+      myLocationAccuracy = L.circle(coordinate, {
+        radius: coords.accuracy, color: "#2563eb", weight: 1.5, opacity: .65,
+        fillColor: "#60a5fa", fillOpacity: .15, interactive: false,
+      }).addTo(map);
+      myLocationDot = L.circleMarker(coordinate, {
+        pane: "my-location-dot", radius: 9, color: "#fff", weight: 3,
+        fillColor: "#2563eb", fillOpacity: 1, interactive: false,
+      }).addTo(map);
+    }
+    focusOnMyLocation = true;
+    const zoom = coords.accuracy <= 100 ? 18 : Math.min(18, map.getBoundsZoom(
+      myLocationAccuracy.getBounds(), false, L.point(32, 32)
+    ));
+    map.setView(coordinate, zoom);
+  }, (error) => {
+    if (request !== myLocationRequest) return;
+    cancelMyLocationRequest();
+    myLocationMessage.textContent = error.code === 1
+      ? "Allow location access for this site, then try again."
+      : "Could not find your location. Check your device’s location settings and try again.";
+  }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
 }
 
 async function viewLocation(follow, recenter = true) {
@@ -198,7 +255,11 @@ async function viewLocation(follow, recenter = true) {
   const request = new AbortController();
   locationRequest = request;
   stopButton.hidden = false;
-  if (recenter) status.textContent = "Loading location…";
+  if (recenter) {
+    cancelMyLocationRequest();
+    focusOnMyLocation = false;
+    status.textContent = "Loading location…";
+  }
   try {
     const point = await api({ id, latest: 1 }, { signal: request.signal });
     if (request.signal.aborted) return;
@@ -206,7 +267,9 @@ async function viewLocation(follow, recenter = true) {
     if (map) {
       if (marker) marker.setLatLng(coordinates);
       else marker = L.marker(coordinates, { icon: deviceMarkerIcon, interactive: false, keyboard: false }).addTo(map);
-      if (recenter || !map.getBounds().contains(coordinates)) map.setView(coordinates, Math.max(map.getZoom(), 15));
+      if (!focusOnMyLocation && (recenter || !map.getBounds().contains(coordinates))) {
+        map.setView(coordinates, Math.max(map.getZoom(), 15));
+      }
     }
     status.textContent = follow ? "Auto-follow is on" : "Last reported location";
     locationDisplay.textContent = follow ? "Checking for new reports every five seconds." : "";
@@ -272,6 +335,11 @@ signOut.addEventListener("click", () => {
   createInvite.disabled = false;
   createQr.disabled = false;
   clearTimeout(refreshTimer);
+  cancelMyLocationRequest();
+  focusOnMyLocation = false;
+  myLocationDot?.remove();
+  myLocationAccuracy?.remove();
+  myLocationDot = myLocationAccuracy = undefined;
   resetTracking();
   renderDevices([]);
   clearInvite();
@@ -291,9 +359,12 @@ loadButton.addEventListener("click", () => viewLocation(false));
 followButton.addEventListener("click", () => viewLocation(true));
 stopButton.addEventListener("click", () => resetTracking());
 refreshButton.addEventListener("click", () => refreshDevices(true));
-centerMap.addEventListener("click", event => {
-  event.preventDefault();
-  if (marker) map.setView(marker.getLatLng(), Math.max(map.getZoom(), 15));
+myLocationButton.addEventListener("click", viewMyLocation);
+centerMap.addEventListener("click", () => {
+  if (!marker) return;
+  cancelMyLocationRequest();
+  focusOnMyLocation = false;
+  map.setView(marker.getLatLng(), Math.max(map.getZoom(), 15));
 });
 
 function setQrVisible(visible) {
