@@ -1,5 +1,7 @@
 const start = document.getElementById("btn-start");
 const stop = document.getElementById("btn-stop");
+const deviceName = document.getElementById("device-name");
+const nameStorageKey = "location-tracker-device-name";
 const durationSelect = document.getElementById("sharing-duration");
 const expiryLabel = document.getElementById("expiry-label");
 const info = document.getElementById("info");
@@ -27,6 +29,7 @@ let sessionStarted = false;
 let sessionAttempted = false;
 let heartbeat;
 let sessionDuration;
+let sharingName;
 let inviteTimer;
 let expiryTimer;
 let sendTimer;
@@ -73,6 +76,44 @@ function showPosition({ latitude, longitude }) {
   map.setView(point, Math.max(map.getZoom(), 15));
 }
 
+function defaultDeviceName() {
+  const ua = navigator.userAgent;
+  const platform = navigator.userAgentData?.platform || navigator.platform;
+  if (/iPad/i.test(ua) || (/^Mac/i.test(platform) && navigator.maxTouchPoints > 1)) return "iPad";
+  if (/iPhone/i.test(ua)) return "iPhone";
+  if (/Android/i.test(platform) || /Android/i.test(ua)) return "Android device";
+  if (/^Mac/i.test(platform)) return "Mac";
+  if (/^Win/i.test(platform)) return "Windows device";
+  if (/CrOS/i.test(ua)) return "Chromebook";
+  if (/Linux/i.test(platform)) return "Linux device";
+  return "My device";
+}
+
+async function suggestDeviceName() {
+  try {
+    const saved = localStorage.getItem(nameStorageKey);
+    if (saved) {
+      deviceName.value = saved;
+      return;
+    }
+  } catch {
+    // The name can still be entered when local storage is unavailable.
+  }
+  const suggestion = defaultDeviceName();
+  deviceName.value = suggestion;
+  let edited = false;
+  deviceName.addEventListener("input", () => { edited = true; }, { once: true });
+  try {
+    const details = await navigator.userAgentData?.getHighEntropyValues?.(["model"]);
+    const model = details?.model?.trim();
+    if (!edited && !sessionToken && deviceName.value === suggestion && model && model !== "K") {
+      deviceName.value = model.slice(0, deviceName.maxLength);
+    }
+  } catch {
+    // Some browsers only expose the device category.
+  }
+}
+
 function showExpiry(label, timestamp) {
   expiryDetails.hidden = timestamp === null;
   if (timestamp === null) return;
@@ -86,6 +127,7 @@ function allowStart() {
   const canStart = Date.now() < inviteExpires;
   start.disabled = !canStart;
   durationSelect.disabled = !canStart;
+  deviceName.disabled = !canStart;
   showExpiry("Start before", canStart ? inviteExpires : null);
   return canStart;
 }
@@ -130,13 +172,18 @@ function scheduleUpdate() {
     const firstUpdate = !sessionStarted;
     sessionAttempted = true;
     sendRequest = firstUpdate
-      ? api({ action: "start", sessionToken: activeSession, duration: sessionDuration, ...point })
+      ? api({ action: "start", sessionToken: activeSession, duration: sessionDuration, deviceName: sharingName, ...point })
       : api({ action: "share", ...point }, activeSession);
     try {
       const result = await sendRequest;
       if (watchId === null || sessionToken !== activeSession) return;
       if (firstUpdate) {
         sessionStarted = true;
+        try {
+          localStorage.setItem(nameStorageKey, sharingName);
+        } catch {
+          // Sharing works without local storage.
+        }
         showExpiry("Sharing until", result.expires);
         if (result.expires !== null) expiryTimer = setTimeout(endExpiredSession, Math.max(0, result.expires - Date.now()));
       }
@@ -170,10 +217,13 @@ function startSharing() {
   const bytes = window.crypto.getRandomValues(new Uint8Array(32));
   sessionToken = "s." + Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
   sessionDuration = durationSelect.value === "until-stop" ? "until-stop" : Number(durationSelect.value);
+  sharingName = deviceName.value.trim() || defaultDeviceName();
+  deviceName.value = sharingName;
   nextSend = 0;
   info.textContent = "Waiting for your browser to confirm location access…";
   start.disabled = true;
   durationSelect.disabled = true;
+  deviceName.disabled = true;
   stop.hidden = false;
   stop.disabled = false;
   const activeSession = sessionToken;
@@ -257,9 +307,10 @@ window.addEventListener("pagehide", () => {
 });
 window.addEventListener("pageshow", (event) => {
   if (!event.persisted) return;
-  start.disabled = durationSelect.disabled = true;
+  start.disabled = durationSelect.disabled = deviceName.disabled = true;
   expiryDetails.hidden = true;
   verifyInvite();
 });
 
+suggestDeviceName();
 verifyInvite();

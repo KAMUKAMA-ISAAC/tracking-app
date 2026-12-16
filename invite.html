@@ -26,6 +26,9 @@
           <p id="expiry-details" class="muted" hidden><span id="expiry-label">Start before</span> <time id="expiry-time"></time>.</p>
         </div>
         <div class="stack">
+          <label for="device-name">Device name</label>
+          <input id="device-name" type="text" maxlength="64" autocomplete="off" aria-describedby="device-name-hint" disabled>
+          <p id="device-name-hint" class="muted">This name appears on the dashboard. Edit it to help the sender recognize your device.</p>
           <label for="sharing-duration">Sharing duration</label>
           <select id="sharing-duration" disabled>
             <option value="30">30 minutes</option>
