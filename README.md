@@ -6,7 +6,7 @@ A map dashboard and an invite page for voluntary device location sharing. The da
 
 1. Import this repository as an Other project on Vercel. The frontend uses HTML, CSS and Leaflet. The API runs as a Node.js Vercel Function.
 2. Connect a **private Vercel Blob store** to the project. Vercel supplies `BLOB_READ_WRITE_TOKEN`; keep it in server-side project settings.
-3. Add a randomly generated `TRACKER_ADMIN_KEY` of at least 24 characters with no spaces in the Vercel environment settings. A password manager can generate the key. Redeploy after changing environment variables.
+3. Add a randomly generated `TRACKER_ADMIN_KEY` with no spaces in the Vercel environment settings. Use at least 12 characters. If you use a key shorter than 24 characters, set a separate randomly generated `TRACKER_INVITE_SECRET` of at least 24 characters to sign sharing links. Redeploy after changing environment variables.
 4. Open the dashboard, enter the key, then create a sharing link. On the invited device, open the link, click **Start sharing my location** and accept the browser permission when prompted. Geolocation requires HTTPS and works while the sharing page is open.
 
 ## Data and consent
