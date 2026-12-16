@@ -107,3 +107,76 @@ dl { display: grid; gap: .5rem; font-variant-numeric: tabular-nums; }
   text-decoration: none;
 }
 .button-link:hover { background: #edf2eb; }
+
+.tracking-dashboard {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.tracking-dashboard .workspace {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 100%;
+  min-height: 0;
+  padding-block: clamp(.75rem, 3vh, 2rem);
+}
+
+.tracking-dashboard .page-header { margin-bottom: clamp(.65rem, 2vh, 1.3rem); }
+
+.tracking-dashboard .dashboard {
+  min-height: 0;
+  align-items: stretch;
+}
+
+.dashboard-controls {
+  min-height: 0;
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding: .25rem .4rem .65rem .25rem;
+}
+
+.dashboard-controls:focus-visible { outline-offset: -3px; }
+
+.tracking-dashboard .map-container {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tracking-dashboard #map {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+}
+
+@media (max-width: 740px) {
+  .tracking-dashboard .dashboard {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    gap: .6rem;
+  }
+  .tracking-dashboard .map-container { grid-row: 1; }
+  .dashboard-controls { grid-row: 2; }
+  .tracking-dashboard .header-inner { min-height: 3.5rem; }
+  .tracking-dashboard .map-header { min-height: 0; padding: .35rem .55rem; }
+}
+
+@media (min-width: 520px) and (max-width: 740px) and (max-height: 520px) {
+  .tracking-dashboard .dashboard {
+    grid-template-columns: minmax(13rem, 2fr) minmax(0, 3fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .tracking-dashboard .map-container { grid-column: 2; }
+  .dashboard-controls { grid-area: 1 / 1; }
+}
+
+@media (max-height: 540px) {
+  .tracking-dashboard .header-inner { min-height: 3rem; }
+  .tracking-dashboard .page-header p { display: none; }
+  .tracking-dashboard h1 { font-size: 1.65rem; }
+  .tracking-dashboard .workspace { padding-block: .45rem; }
+}
