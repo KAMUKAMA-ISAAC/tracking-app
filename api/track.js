@@ -69,9 +69,9 @@ async function updateState(id, replacement) {
   throw new Error("Too many concurrent location updates");
 }
 
-async function dashboardRequest(request, url, key) {
+async function dashboardRequest(request, url, inviteKey) {
   if (request.method === "POST" && url.searchParams.has("invite")) {
-    return json({ token: createInvite(key) });
+    return json({ token: createInvite(inviteKey) });
   }
   if (request.method !== "GET") return json({ message: "Unsupported dashboard action." }, 405);
   const points = activePoints((await readState()).points);
@@ -110,7 +110,8 @@ async function sharingRequest(request, url, invite) {
 export default {
   async fetch(request) {
     const key = process.env.TRACKER_ADMIN_KEY;
-    if (!key || key.length < 24 || !process.env.BLOB_READ_WRITE_TOKEN) {
+    const inviteKey = process.env.TRACKER_INVITE_SECRET || (key?.length >= 24 ? key : null);
+    if (!/^[^\s]{12,512}$/.test(key ?? "") || !inviteKey || inviteKey.length < 24 || !process.env.BLOB_READ_WRITE_TOKEN) {
       return json({ message: "Tracking setup is incomplete. The dashboard owner needs to configure access and storage." }, 503);
     }
     const token = request.headers.get("Authorization")?.match(/^Bearer ([^\s]{1,512})$/i)?.[1];
@@ -118,8 +119,8 @@ export default {
 
     const url = new URL(request.url);
     try {
-      if (matches(token, key)) return await dashboardRequest(request, url, key);
-      const invite = validateInvite(token, key);
+      if (matches(token, key)) return await dashboardRequest(request, url, inviteKey);
+      const invite = validateInvite(token, inviteKey);
       if (!invite) return json({ message: "The access key or invite is invalid or has expired." }, 401);
       return await sharingRequest(request, url, invite);
     } catch {
