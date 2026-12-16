@@ -80,3 +80,30 @@ dl { display: grid; gap: .5rem; font-variant-numeric: tabular-nums; }
   color: var(--accent);
   background: #edf2eb;
 }
+
+.invite-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+.invite-actions > * { flex: 1 1 auto; }
+.invite-result { border-top: 1px solid var(--border); padding-top: .85rem; }
+.invite-result input { font-size: .9rem; }
+.invite-qr {
+  display: block;
+  width: min(100%, 15rem);
+  height: auto;
+  margin-inline: auto;
+  border: 1px solid var(--border);
+  border-radius: .8rem;
+  background: white;
+}
+.button-link {
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  border: 1px solid #a9bbb0;
+  border-radius: .65rem;
+  padding: .45rem .7rem;
+  background: var(--surface);
+  color: inherit;
+  font-weight: 650;
+  text-decoration: none;
+}
+.button-link:hover { background: #edf2eb; }
