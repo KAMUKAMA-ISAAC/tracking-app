@@ -27,7 +27,16 @@
           <h2 id="access-title">Dashboard access</h2>
           <form id="unlock" class="stack">
             <label for="access-key">Access key</label>
-            <input id="access-key" type="password" autocomplete="current-password" required>
+            <div class="key-field">
+              <input id="access-key" type="password" autocomplete="current-password" required>
+              <button type="button" id="key-visibility" aria-label="Show access key" aria-controls="access-key" aria-pressed="false">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/>
+                  <circle cx="12" cy="12" r="2.5"/>
+                  <path id="key-visibility-slash" d="m4 4 16 16" hidden/>
+                </svg>
+              </button>
+            </div>
             <button type="submit" class="primary">Unlock dashboard</button>
             <p id="access-message" class="message" role="status"></p>
           </form>
