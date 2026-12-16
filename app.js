@@ -1,9 +1,13 @@
 const deviceList = document.getElementById("device-list");
+const removeDeviceButton = document.getElementById("remove-device");
+const history = document.getElementById("deletion-history");
+const historyList = document.getElementById("history-list");
+const historyMessage = document.getElementById("history-message");
+const clearHistory = document.getElementById("clear-history");
 const loadButton = document.getElementById("btn-start-view");
 const followButton = document.getElementById("btn-follow");
 const stopButton = document.getElementById("btn-stop-follow");
 const status = document.getElementById("status");
-const locationDisplay = document.getElementById("location-display");
 const unlockForm = document.getElementById("unlock");
 const accessKey = document.getElementById("access-key");
 const keyVisibility = document.getElementById("key-visibility");
@@ -43,6 +47,9 @@ const worldView = [12, 0];
 
 let key = "";
 let devices = [];
+let selectedDeviceId = "";
+let removingDevice = false;
+let historyVersion = 0;
 let map;
 let marker;
 let deviceMarkerIcon;
@@ -63,7 +70,12 @@ if (window.L) {
   const myLocationPane = map.createPane("my-location-dot");
   myLocationPane.style.zIndex = "625";
   myLocationPane.style.pointerEvents = "none";
-  deviceMarkerIcon = L.divIcon({ className: "device-map-pin", iconSize: [36, 36], iconAnchor: [18, 18] });
+  deviceMarkerIcon = L.divIcon({
+    className: "device-map-pin",
+    iconSize: [36, 44],
+    iconAnchor: [18, 42],
+    html: '<svg viewBox="0 0 36 44" width="36" height="44" aria-hidden="true"><path d="M18 42Q3 27 3 17a15 15 0 0 1 30 0q0 10-15 25Z" fill="#174b3f" stroke="white" stroke-width="2.5" stroke-linejoin="round"/><circle cx="18" cy="17" r="5.5" fill="#f3d2a0"/></svg>',
+  });
   const streets = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
@@ -136,29 +148,109 @@ async function api(query, options = {}) {
   return result;
 }
 
+function deviceLabel({ id, name }) {
+  return name || "Device " + id.slice(0, 8);
+}
+
+function updateDeviceSelection() {
+  for (const button of deviceList.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.id === selectedDeviceId));
+  }
+  loadButton.disabled = followButton.disabled = !selectedDeviceId;
+  removeDeviceButton.disabled = !selectedDeviceId || removingDevice;
+}
+
 function renderDevices(nextDevices) {
-  const current = deviceList.value;
+  const changed = nextDevices.length !== devices.length || nextDevices.some((device, index) =>
+    device.id !== devices[index].id || device.name !== devices[index].name
+  );
   devices = nextDevices;
-  const placeholder = new Option(devices.length ? "Select a device" : "No devices sharing yet", "");
-  deviceList.replaceChildren(placeholder);
-  const labelCounts = new Map();
-  for (const { name } of devices) {
-    if (!name) continue;
-    const label = name.toLowerCase();
-    labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1);
-  }
-  for (const { id, name } of devices) {
-    const shortId = id.slice(0, 8);
-    const label = name ? (labelCounts.get(name.toLowerCase()) > 1 ? name + " · " + shortId : name) : "Device " + shortId;
-    deviceList.add(new Option(label, id));
-  }
-  if (devices.some(device => device.id === current)) deviceList.value = current;
-  if (current && !deviceList.value) {
+  if (selectedDeviceId && !devices.some(({ id }) => id === selectedDeviceId)) {
+    selectedDeviceId = "";
     resetTracking("No location available for this device");
   }
-  deviceList.disabled = !devices.length;
-  loadButton.disabled = !deviceList.value;
-  followButton.disabled = !deviceList.value;
+  if (changed) {
+    const previousFocus = document.activeElement?.dataset.id;
+    const counts = new Map();
+    for (const { name } of devices) {
+      if (name) counts.set(name.toLowerCase(), (counts.get(name.toLowerCase()) ?? 0) + 1);
+    }
+    const rows = devices.map(({ id, name }) => {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.id = id;
+      button.textContent = name && counts.get(name.toLowerCase()) > 1
+        ? name + " · " + id.slice(0, 8)
+        : deviceLabel({ id, name });
+      item.append(button);
+      return item;
+    });
+    if (!rows.length) {
+      const empty = document.createElement("li");
+      empty.className = "muted";
+      empty.textContent = "No devices sharing yet.";
+      rows.push(empty);
+    }
+    deviceList.replaceChildren(...rows);
+    const buttons = Array.from(deviceList.querySelectorAll("button"));
+    if (previousFocus) (buttons.find((button) => button.dataset.id === previousFocus) || refreshButton).focus();
+  }
+  updateDeviceSelection();
+}
+
+async function loadDeletionHistory() {
+  if (!key || clearHistory.disabled) return;
+  const version = ++historyVersion;
+  historyMessage.textContent = "Loading history…";
+  try {
+    const entries = await api({ history: 1 });
+    if (version !== historyVersion) return;
+    const rows = entries.map((entry) => {
+      const item = document.createElement("li");
+      item.textContent = deviceLabel(entry);
+      const time = document.createElement("time");
+      time.className = "muted";
+      time.dateTime = entry.deleted_at;
+      time.textContent = new Date(entry.deleted_at).toLocaleString();
+      item.append(time);
+      return item;
+    });
+    historyList.replaceChildren(...rows);
+    clearHistory.hidden = !rows.length;
+    historyMessage.textContent = rows.length ? "" : "No removals yet.";
+  } catch (error) {
+    if (version === historyVersion) historyMessage.textContent = error.message;
+  }
+}
+
+async function removeSelectedDevice() {
+  const device = devices.find(({ id }) => id === selectedDeviceId);
+  if (!device || removingDevice) return;
+  if (!window.confirm("Remove " + deviceLabel(device) + " from the map and end its current sharing session?")) return;
+  const currentSession = session;
+  removingDevice = true;
+  updateDeviceSelection();
+  try {
+    const { removed } = await api({ device: device.id }, { method: "DELETE" });
+    if (currentSession !== session) return;
+    refreshRequest?.abort();
+    refreshRequest = null;
+    refreshButton.disabled = false;
+    renderDevices(devices.filter(({ id }) => id !== device.id));
+    devicesMessage.textContent = removed ? "Device removed and sharing ended." : "This device is already off the map.";
+    if (history.open) loadDeletionHistory();
+    if (document.activeElement === removeDeviceButton || document.activeElement === document.body) refreshButton.focus();
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(refreshDevices, 5000);
+  } catch (error) {
+    if (currentSession === session) devicesMessage.textContent = error.message;
+  } finally {
+    if (currentSession === session) {
+      removingDevice = false;
+      updateDeviceSelection();
+    }
+  }
 }
 
 async function refreshDevices(manual = false) {
@@ -169,7 +261,7 @@ async function refreshDevices(manual = false) {
   refreshButton.disabled = true;
   if (manual) devicesMessage.textContent = "Refreshing…";
   try {
-    const result = await api({ recent: 1 }, { signal: request.signal });
+    const result = await api({ devices: 1 }, { signal: request.signal });
     if (request.signal.aborted) return;
     renderDevices(result);
     devicesMessage.textContent = manual ? (result.length ? "Device list updated." : "No devices have shared a location yet.") : "";
@@ -190,13 +282,12 @@ function stopPendingLocation() {
   locationRequest = null;
 }
 
-function resetTracking(message = deviceList.value ? "Ready to view location" : "No device selected") {
+function resetTracking(message = selectedDeviceId ? "Ready to view location" : "No device selected") {
   stopPendingLocation();
   stopButton.hidden = true;
   details.hidden = true;
   centerMap.hidden = true;
   status.textContent = message;
-  locationDisplay.textContent = deviceList.value ? "View the latest report or turn on auto-follow." : "Shared locations will appear in the device list.";
   if (marker) { marker.remove(); marker = null; }
   if (!focusOnMyLocation) map?.setView(worldView, 2);
 }
@@ -249,7 +340,7 @@ function viewMyLocation() {
 }
 
 async function viewLocation(follow, recenter = true) {
-  const id = deviceList.value;
+  const id = selectedDeviceId;
   if (!id) return;
   stopPendingLocation();
   const request = new AbortController();
@@ -272,7 +363,6 @@ async function viewLocation(follow, recenter = true) {
       }
     }
     status.textContent = follow ? "Auto-follow is on" : "Last reported location";
-    locationDisplay.textContent = follow ? "Checking for new reports every five seconds." : "";
     const updated = new Date(point.timestamp);
     locationTime.dateTime = updated.toISOString();
     locationTime.textContent = updated.toLocaleString();
@@ -285,7 +375,6 @@ async function viewLocation(follow, recenter = true) {
     details.hidden = true;
     centerMap.hidden = true;
     status.textContent = error.message;
-    locationDisplay.textContent = follow ? "Checking again in five seconds." : "";
   } finally {
     if (follow && !request.signal.aborted) followTimer = setTimeout(() => viewLocation(true, false), 5000);
   }
@@ -310,7 +399,7 @@ unlockForm.addEventListener("submit", async event => {
   accessMessage.textContent = "Checking access…";
   try {
     const token = accessKey.value.trim();
-    renderDevices(await api({ recent: 1 }, { token }));
+    renderDevices(await api({ devices: 1 }, { token }));
     key = token;
     accessKey.value = "";
     session++;
@@ -340,6 +429,14 @@ signOut.addEventListener("click", () => {
   myLocationDot?.remove();
   myLocationAccuracy?.remove();
   myLocationDot = myLocationAccuracy = undefined;
+  selectedDeviceId = "";
+  removingDevice = false;
+  historyVersion++;
+  history.open = false;
+  historyList.replaceChildren();
+  historyMessage.textContent = "";
+  clearHistory.hidden = true;
+  clearHistory.disabled = false;
   resetTracking();
   renderDevices([]);
   clearInvite();
@@ -350,10 +447,34 @@ signOut.addEventListener("click", () => {
   unlockPanel.hidden = false;
   accessKey.focus();
 });
-deviceList.addEventListener("change", () => {
+deviceList.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-id]");
+  if (!button || selectedDeviceId === button.dataset.id) return;
+  selectedDeviceId = button.dataset.id;
   resetTracking();
-  loadButton.disabled = !deviceList.value;
-  followButton.disabled = !deviceList.value;
+  updateDeviceSelection();
+});
+removeDeviceButton.addEventListener("click", removeSelectedDevice);
+history.addEventListener("toggle", () => {
+  if (history.open) loadDeletionHistory();
+});
+clearHistory.addEventListener("click", async () => {
+  if (clearHistory.disabled || !key) return;
+  if (!window.confirm("Clear the deletion history? Removed devices will stay off the map.")) return;
+  const version = ++historyVersion;
+  clearHistory.disabled = true;
+  try {
+    await api({ history: 1 }, { method: "DELETE" });
+    if (version !== historyVersion) return;
+    historyList.replaceChildren();
+    historyMessage.textContent = "History cleared.";
+    clearHistory.hidden = true;
+    if (history.open) history.querySelector("summary").focus();
+  } catch (error) {
+    if (version === historyVersion) historyMessage.textContent = error.message;
+  } finally {
+    if (version === historyVersion) clearHistory.disabled = false;
+  }
 });
 loadButton.addEventListener("click", () => viewLocation(false));
 followButton.addEventListener("click", () => viewLocation(true));

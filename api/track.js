@@ -8,6 +8,8 @@ const hour = 60 * 60 * 1000;
 const invitePayloadBytes = 10;
 const inviteSignatureBytes = 12;
 const maxDevices = 3;
+const maxHistory = 25;
+const deviceIdPattern = /^[a-f0-9]{64}$/;
 const maxIdle = 24 * hour;
 const locationFreshness = 15 * 60000;
 const durations = new Map([[30, 30 * 60000], [60, hour], [120, 2 * hour], ["until-stop", null]]);
@@ -74,26 +76,32 @@ function activePoints(points) {
     (!point.session || Date.parse(point.timestamp) > now - maxIdle));
 }
 
-async function updateState(id, update, requiresExisting = false) {
+function retainedState(points) {
+  let legacyCount = 0;
+  let historyCount = 0;
+  const now = Date.now();
+  const active = activePoints(points).filter((point) => point.session || ++legacyCount <= maxDevices);
+  const deletions = points.filter((row) => row.blockedUntil).flatMap((row) => {
+    if (row.deleted_at && ++historyCount <= maxHistory) return [row];
+    if (row.blockedUntil > now) return [{ id: row.id, blockedUntil: row.blockedUntil }];
+    return [];
+  });
+  return [...active, ...deletions];
+}
+
+async function mutateState(change) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const { points, etag } = await readState();
-    const active = activePoints(points);
-    const previous = active.find((point) => point.id === id);
-    if (requiresExisting && !previous?.session) return undefined;
-    const replacement = update(previous);
-    const remaining = active.filter((point) => point.id !== id);
-    if (replacement) remaining.unshift(replacement);
-    if (!replacement && remaining.length === points.length) return null;
-    let legacyCount = 0;
-    const stored = remaining.filter((point) => point.session || ++legacyCount <= maxDevices);
+    const { next, result } = change(points);
+    if (!next) return result;
     try {
-      await put(statePath, JSON.stringify(stored), {
+      await put(statePath, JSON.stringify(retainedState(next)), {
         access: "private",
         contentType: "application/json",
         allowOverwrite: Boolean(etag),
         ...(etag ? { ifMatch: etag } : {}),
       });
-      return replacement;
+      return result;
     } catch (error) {
       if (error instanceof BlobPreconditionFailedError) continue;
       if (!etag && (await readState()).etag) continue;
@@ -101,6 +109,33 @@ async function updateState(id, update, requiresExisting = false) {
     }
   }
   throw new Error("Too many concurrent location updates");
+}
+
+function updateState(id, update, requiresExisting = false) {
+  return mutateState((points) => {
+    if (points.some((row) => row.id === id && row.blockedUntil > Date.now())) return {};
+    const previous = activePoints(points).find((point) => point.id === id);
+    if (requiresExisting && !previous?.session) return {};
+    const replacement = update(previous);
+    if (!previous && !replacement) return { result: null };
+    const next = points.filter((point) => point.id !== id || point.blockedUntil);
+    if (replacement) next.unshift(replacement);
+    return { next, result: replacement };
+  });
+}
+
+function removeDevice(id) {
+  return mutateState((points) => {
+    const device = activePoints(points).find((point) => point.id === id);
+    if (!device) return { result: false };
+    const removed = {
+      id,
+      name: device.name,
+      deleted_at: new Date().toISOString(),
+      blockedUntil: Date.now() + hour,
+    };
+    return { next: [removed, ...points.filter((point) => point.id !== id)], result: true };
+  });
 }
 
 async function dashboardRequest(request, url, inviteKey) {
@@ -111,12 +146,31 @@ async function dashboardRequest(request, url, inviteKey) {
     const qr = await QRCode.toDataURL(link.href, { margin: 4, scale: 10, errorCorrectionLevel: "M" });
     return json({ ...invite, link: link.href, qr });
   }
+  if (request.method === "DELETE" && url.searchParams.has("history")) {
+    await mutateState((points) => ({
+      next: points.some((row) => row.deleted_at)
+        ? points.map((row) => row.deleted_at ? { id: row.id, blockedUntil: row.blockedUntil } : row)
+        : undefined,
+    }));
+    return json({ cleared: true });
+  }
+  const idToRemove = url.searchParams.get("device");
+  if (request.method === "DELETE" && idToRemove) {
+    if (!deviceIdPattern.test(idToRemove)) return json({ message: "Invalid device identifier." }, 400);
+    return json({ removed: await removeDevice(idToRemove) });
+  }
   if (request.method !== "GET") return json({ message: "Unsupported dashboard action." }, 405);
+  if (url.searchParams.has("history")) {
+    const { points } = await readState();
+    return json(points.filter((row) => row.deleted_at).slice(0, maxHistory)
+      .map(({ id, name, deleted_at }) => ({ id, name, deleted_at })));
+  }
   const now = Date.now();
   const points = activePoints((await readState()).points)
     .filter((point) => !point.session || Date.parse(point.timestamp) > now - locationFreshness);
-  if (url.searchParams.has("recent")) {
-    return json(points.slice(0, maxDevices).map(({ id, name, timestamp }) => ({ id, name, last_seen: timestamp })));
+  if (url.searchParams.has("devices") || url.searchParams.has("recent")) {
+    const visible = url.searchParams.has("devices") ? points : points.slice(0, maxDevices);
+    return json(visible.map(({ id, name, timestamp }) => ({ id, name, last_seen: timestamp })));
   }
   const point = points.find(({ id }) => id === url.searchParams.get("id"));
   if (!point) return json({ message: "This device has no active location." }, 404);
@@ -177,6 +231,7 @@ async function sharingRequest(request, url, invite) {
       name: normalizeDeviceName(body.deviceName) ?? previous?.name,
       expires: previous ? previous.expires : (duration === null ? null : Date.now() + duration),
     }));
+    if (!result) return json({ message: "This sharing session has ended." }, 410);
     return json({ shared: true, expires: result.expires });
   }
   const id = createHash("sha256").update(invite.nonce + ":" + body.deviceId.toLowerCase()).digest("hex");
@@ -186,7 +241,8 @@ async function sharingRequest(request, url, invite) {
   }
   const point = body.action === "share" ? locationFrom(body) : null;
   if (!point) return json({ message: "Invalid location update." }, 400);
-  await updateState(id, () => ({ id, ...point, expires: invite.expires }));
+  const result = await updateState(id, () => ({ id, ...point, expires: invite.expires }));
+  if (!result) return json({ message: "This sharing session has ended." }, 410);
   return json({ shared: true });
 }
 

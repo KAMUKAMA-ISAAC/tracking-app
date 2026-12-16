@@ -163,21 +163,9 @@ dl { display: grid; gap: .5rem; font-variant-numeric: tabular-nums; }
 }
 
 
-.device-map-pin {
-  display: grid;
-  place-items: center;
-  border: 3px solid #fff;
-  border-radius: 50%;
-  background: #174b3f;
-  box-shadow: 0 0 0 2px #102f28, 0 4px 12px #14221c80;
-}
-
-.device-map-pin::after {
-  width: .7rem;
-  height: .7rem;
-  border-radius: 50%;
-  background: #f3d2a0;
-  content: "";
+.device-map-pin svg {
+  display: block;
+  filter: drop-shadow(0 2px 4px #102f2890);
 }
 
 .tracking-dashboard #map {
@@ -311,3 +299,19 @@ dl { display: grid; gap: .5rem; font-variant-numeric: tabular-nums; }
     min-height: 1.95rem;
   }
 }
+
+.device-branch { min-width: 0; border-top: 1px solid var(--border); padding-top: .6rem; }
+.device-branch summary { cursor: pointer; font-weight: 650; }
+.device-tree-list {
+  display: grid;
+  gap: .35rem;
+  margin: .5rem 0;
+  padding: 0 .15rem 0 .7rem;
+  list-style: none;
+  border-inline-start: 1px solid var(--border);
+}
+.device-tree-list button { width: 100%; text-align: start; overflow-wrap: anywhere; }
+.device-tree-list li { overflow-wrap: anywhere; }
+.device-tree-list time { display: block; }
+button.device-remove { color: #8b2a2a; border-color: #d2a3a3; }
+button.device-remove:hover:not(:disabled) { background: #faeeee; }
