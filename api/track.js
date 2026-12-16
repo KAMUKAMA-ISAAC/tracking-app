@@ -116,7 +116,7 @@ async function dashboardRequest(request, url, inviteKey) {
   const points = activePoints((await readState()).points)
     .filter((point) => !point.session || Date.parse(point.timestamp) > now - locationFreshness);
   if (url.searchParams.has("recent")) {
-    return json(points.slice(0, maxDevices).map(({ id, timestamp }) => ({ id, last_seen: timestamp })));
+    return json(points.slice(0, maxDevices).map(({ id, name, timestamp }) => ({ id, name, last_seen: timestamp })));
   }
   const point = points.find(({ id }) => id === url.searchParams.get("id"));
   if (!point) return json({ message: "This device has no active location." }, 404);
@@ -129,6 +129,13 @@ function locationFrom(body) {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
       Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
   return { latitude, longitude, timestamp: new Date().toISOString() };
+}
+
+function normalizeDeviceName(value) {
+  if (typeof value !== "string") return undefined;
+  const name = value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, " ")
+    .replace(/\s+/g, " ").trim();
+  return Array.from(name).slice(0, 64).join("") || undefined;
 }
 
 function sessionId(token) {
@@ -167,6 +174,7 @@ async function sharingRequest(request, url, invite) {
     const duration = durations.get(body.duration);
     const result = await updateState(id, (previous) => ({
       id, ...point, session: true,
+      name: normalizeDeviceName(body.deviceName) ?? previous?.name,
       expires: previous ? previous.expires : (duration === null ? null : Date.now() + duration),
     }));
     return json({ shared: true, expires: result.expires });
