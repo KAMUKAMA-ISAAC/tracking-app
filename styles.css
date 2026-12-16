@@ -291,3 +291,23 @@ dl { display: grid; gap: .5rem; font-variant-numeric: tabular-nums; }
   .banner-map-controls .banner-map-zoom button,
   .banner-map-controls .banner-center-map { min-width: 1.75rem; min-height: 1.95rem; }
 }
+
+.tracking-dashboard .site-header .banner-my-location {
+  display: grid;
+  place-items: center;
+  min-width: 2.15rem;
+  min-height: 2.15rem;
+  padding: .2rem;
+  border-color: #7db9ef;
+  color: #a9d9ff;
+  background: #123d54;
+}
+
+.tracking-dashboard .site-header .banner-my-location:hover { background: #1b5472; }
+
+@media (max-width: 560px) {
+  .tracking-dashboard .site-header .banner-my-location {
+    min-width: 1.75rem;
+    min-height: 1.95rem;
+  }
+}

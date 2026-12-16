@@ -23,6 +23,9 @@
           <button type="button" id="zoom-in" class="quiet" aria-label="Zoom in" title="Zoom in" aria-controls="map">+</button>
           <button type="button" id="zoom-out" class="quiet" aria-label="Zoom out" title="Zoom out" aria-controls="map">−</button>
         </div>
+        <button type="button" id="my-location" class="quiet banner-my-location" aria-label="My location" title="My location" aria-controls="map" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.7" fill="currentColor" stroke="none"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+        </button>
         <button type="button" id="center-map" class="quiet banner-center-map" aria-label="Center on selected device" title="Center on selected device" aria-controls="map" hidden>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
         </button>
@@ -33,6 +36,7 @@
       </button>
     </div>
     <p id="map-message" class="banner-map-message" role="status" hidden></p>
+    <p id="my-location-message" class="banner-map-message message" role="status"></p>
   </header>
   <main class="workspace">
     <div class="dashboard">
