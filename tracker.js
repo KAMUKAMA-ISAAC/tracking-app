@@ -1,5 +1,7 @@
 const start = document.getElementById("btn-start");
 const stop = document.getElementById("btn-stop");
+const durationSelect = document.getElementById("sharing-duration");
+const expiryLabel = document.getElementById("expiry-label");
 const info = document.getElementById("info");
 const expiryDetails = document.getElementById("expiry-details");
 const expiryTime = document.getElementById("expiry-time");
@@ -19,7 +21,13 @@ function getDeviceId() {
 }
 const deviceId = getDeviceId();
 let watchId = null;
-let expires = 0;
+let inviteExpires = 0;
+let sessionToken;
+let sessionStarted = false;
+let sessionAttempted = false;
+let heartbeat;
+let sessionDuration;
+let inviteTimer;
 let expiryTimer;
 let sendTimer;
 let pendingPoint;
@@ -40,15 +48,20 @@ if (window.L) {
   mapMessage.hidden = false;
 }
 
-async function api(body) {
+async function api(body, authorization = token, keepalive = false) {
   const response = await fetch("/api/track" + (body ? "" : "?verify=1"), {
     method: body ? "POST" : "GET",
-    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    headers: { Authorization: "Bearer " + authorization, "Content-Type": "application/json" },
     body: body ? JSON.stringify({ deviceId, ...body }) : undefined,
     cache: "no-store",
+    keepalive,
   });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.message || "Unable to reach the tracking service.");
+  if (!response.ok) {
+    const error = new Error(result.message || "Unable to reach the tracking service.");
+    error.status = response.status;
+    throw error;
+  }
   return result;
 }
 
@@ -60,18 +73,85 @@ function showPosition({ latitude, longitude }) {
   map.setView(point, Math.max(map.getZoom(), 15));
 }
 
+function showExpiry(label, timestamp) {
+  expiryDetails.hidden = timestamp === null;
+  if (timestamp === null) return;
+  const time = new Date(timestamp);
+  expiryLabel.textContent = label;
+  expiryTime.dateTime = time.toISOString();
+  expiryTime.textContent = time.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function allowStart() {
+  const canStart = Date.now() < inviteExpires;
+  start.disabled = !canStart;
+  durationSelect.disabled = !canStart;
+  showExpiry("Start before", canStart ? inviteExpires : null);
+  return canStart;
+}
+
+function clearPositionWatch() {
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+  watchId = null;
+  clearTimeout(sendTimer);
+  clearInterval(heartbeat);
+  sendTimer = heartbeat = undefined;
+  pendingPoint = null;
+}
+
+function clearSession() {
+  clearPositionWatch();
+  clearTimeout(expiryTimer);
+  sessionToken = undefined;
+  sessionStarted = false;
+  sessionAttempted = false;
+  stop.disabled = true;
+  stop.hidden = true;
+  if (marker) {
+    marker.remove();
+    marker = null;
+  }
+  map?.setView([12, 0], 2);
+}
+
+function endExpiredSession() {
+  clearSession();
+  allowStart();
+  info.textContent = "Your sharing time ended.";
+}
+
 function scheduleUpdate() {
   if (!pendingPoint || sendRequest || sendTimer || watchId === null) return;
   sendTimer = setTimeout(async () => {
     sendTimer = undefined;
     const point = pendingPoint;
     pendingPoint = null;
-    sendRequest = api({ action: "share", ...point });
+    const activeSession = sessionToken;
+    const firstUpdate = !sessionStarted;
+    sessionAttempted = true;
+    sendRequest = firstUpdate
+      ? api({ action: "start", sessionToken: activeSession, duration: sessionDuration, ...point })
+      : api({ action: "share", ...point }, activeSession);
     try {
-      await sendRequest;
-      if (watchId !== null) info.textContent = "Your latest location has been shared.";
+      const result = await sendRequest;
+      if (watchId === null || sessionToken !== activeSession) return;
+      if (firstUpdate) {
+        sessionStarted = true;
+        showExpiry("Sharing until", result.expires);
+        if (result.expires !== null) expiryTimer = setTimeout(endExpiredSession, Math.max(0, result.expires - Date.now()));
+      }
+      info.textContent = sessionDuration === "until-stop"
+        ? "Sharing while this page is active. You can stop at any time."
+        : "Your latest location has been shared.";
     } catch (error) {
-      if (watchId !== null) info.textContent = error.message;
+      if (watchId === null || sessionToken !== activeSession) return;
+      if (error.status === 401 || error.status === 410) {
+        endExpiredSession();
+        info.textContent = firstUpdate ? "This invite expired. Ask the sender for a new link." : error.message;
+      } else {
+        pendingPoint ??= point;
+        info.textContent = error.message;
+      }
     } finally {
       sendRequest = undefined;
       nextSend = Date.now() + 10000;
@@ -80,68 +160,59 @@ function scheduleUpdate() {
   }, Math.max(0, nextSend - Date.now()));
 }
 
-function expireSharing() {
-  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-  watchId = null;
-  pendingPoint = null;
-  clearTimeout(sendTimer);
-  sendTimer = undefined;
-  start.disabled = true;
-  stop.disabled = true;
-  stop.hidden = true;
-  expiryDetails.hidden = true;
-  info.textContent = "This sharing link has expired. Ask the sender for a new link.";
-}
-
 function startSharing() {
-  if (watchId !== null || stopping || Date.now() >= expires) return;
+  if (watchId !== null || stopping || sessionToken || !allowStart()) return;
   if (!navigator.geolocation) {
     info.textContent = "Location sharing is unavailable in this browser.";
     return;
   }
 
+  const bytes = window.crypto.getRandomValues(new Uint8Array(32));
+  sessionToken = "s." + Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  sessionDuration = durationSelect.value === "until-stop" ? "until-stop" : Number(durationSelect.value);
+  nextSend = 0;
   info.textContent = "Waiting for your browser to confirm location access…";
   start.disabled = true;
+  durationSelect.disabled = true;
   stop.hidden = false;
   stop.disabled = false;
-  watchId = navigator.geolocation.watchPosition(({ coords }) => {
-    if (watchId === null || Date.now() >= expires) return;
+  const activeSession = sessionToken;
+  const receive = ({ coords }) => {
+    if (watchId === null || sessionToken !== activeSession) return;
     pendingPoint = { latitude: coords.latitude, longitude: coords.longitude };
     showPosition(pendingPoint);
     scheduleUpdate();
-  }, (error) => {
+  };
+  watchId = navigator.geolocation.watchPosition(receive, (error) => {
     if (watchId === null) return;
     if (error.code === error.PERMISSION_DENIED) {
-      navigator.geolocation.clearWatch(watchId);
-      watchId = null;
-      start.disabled = false;
-      stop.disabled = true;
-      stop.hidden = true;
-      info.textContent = "Location permission was declined. You can change it in your browser settings.";
+      stopSharing("Location permission is off. You can change it in your browser settings.");
       return;
     }
     info.textContent = "Your browser hasn’t received a location fix yet.";
   }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+  heartbeat = setInterval(() => {
+    if (!document.hidden && sessionStarted) {
+      navigator.geolocation.getCurrentPosition(receive, () => {}, { maximumAge: 0, timeout: 15000 });
+    }
+  }, 5 * 60000);
 }
 
-async function stopSharing() {
+async function stopSharing(message = "You stopped sharing. Your location was removed from the dashboard.") {
+  if (stopping || !sessionToken) return;
   stopping = true;
-  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-  watchId = null;
-  clearTimeout(sendTimer);
-  sendTimer = undefined;
-  pendingPoint = null;
+  const activeSession = sessionToken;
+  const mayHaveShared = sessionAttempted;
+  clearPositionWatch();
+  clearTimeout(expiryTimer);
   stop.disabled = true;
   info.textContent = "Stopping location sharing…";
   try {
     await sendRequest?.catch(() => {});
-    if (Date.now() >= expires) return expireSharing();
-    await api({ action: "stop" });
-    info.textContent = "You stopped sharing. Your location was removed from the dashboard.";
-    start.disabled = false;
-    stop.hidden = true;
-    if (marker) { marker.remove(); marker = null; }
-    map?.setView([12, 0], 2);
+    if (mayHaveShared) await api({ action: "stop" }, activeSession);
+    clearSession();
+    allowStart();
+    info.textContent = message;
   } catch {
     stop.disabled = false;
     info.textContent = "New updates are off. Select Stop sharing again to remove the last point.";
@@ -151,7 +222,7 @@ async function stopSharing() {
 }
 
 start.addEventListener("click", startSharing);
-stop.addEventListener("click", stopSharing);
+stop.addEventListener("click", () => stopSharing());
 
 async function verifyInvite() {
   if (!token) {
@@ -159,28 +230,36 @@ async function verifyInvite() {
     return;
   }
   try {
-    ({ expires } = await api());
-    const expiration = new Date(expires);
-    expiryTime.dateTime = expiration.toISOString();
-    expiryTime.textContent = expiration.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    expiryDetails.hidden = false;
-    info.textContent = "Ready to share. Sharing ends when you stop or when the link expires.";
-    start.disabled = false;
-    expiryTimer = setTimeout(expireSharing, Math.max(0, expires - Date.now()));
+    ({ expires: inviteExpires } = await api());
+    allowStart();
+    info.textContent = "Choose how long to share your location.";
+    inviteTimer = setTimeout(() => {
+      if (sessionToken) return;
+      allowStart();
+      info.textContent = "This invite expired. Ask the sender for a new link.";
+    }, Math.max(0, inviteExpires - Date.now()));
   } catch (error) {
     info.textContent = error.message;
   }
 }
 
 window.addEventListener("pagehide", () => {
-  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-  watchId = null;
-  pendingPoint = null;
-  clearTimeout(sendTimer);
-  clearTimeout(expiryTimer);
+  const tokenToStop = sessionToken;
+  const upload = sendRequest;
+  const mayHaveShared = sessionAttempted;
+  clearTimeout(inviteTimer);
+  clearSession();
+  if (!mayHaveShared) return;
+  // An in-flight start must finish before removing its stored location.
+  const stopOnExit = () => api({ action: "stop" }, tokenToStop, true).catch(() => {});
+  if (upload) upload.then(stopOnExit, stopOnExit);
+  else stopOnExit();
 });
 window.addEventListener("pageshow", (event) => {
-  if (event.persisted) { start.disabled = true; stop.disabled = true; stop.hidden = true; expiryDetails.hidden = true; verifyInvite(); }
+  if (!event.persisted) return;
+  start.disabled = durationSelect.disabled = true;
+  expiryDetails.hidden = true;
+  verifyInvite();
 });
 
 verifyInvite();

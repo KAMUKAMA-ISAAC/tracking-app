@@ -8,6 +8,10 @@ const hour = 60 * 60 * 1000;
 const invitePayloadBytes = 10;
 const inviteSignatureBytes = 12;
 const maxDevices = 3;
+const maxIdle = 24 * hour;
+const locationFreshness = 15 * 60000;
+const durations = new Map([[30, 30 * 60000], [60, hour], [120, 2 * hour], ["until-stop", null]]);
+const sessionPattern = /^s\.[a-f0-9]{64}$/;
 const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 function json(value, status = 200) {
@@ -65,23 +69,31 @@ async function readState() {
 }
 
 function activePoints(points) {
-  return points.filter((point) => point.expires > Date.now());
+  const now = Date.now();
+  return points.filter((point) => (point.expires === null || point.expires > now) &&
+    (!point.session || Date.parse(point.timestamp) > now - maxIdle));
 }
 
-async function updateState(id, replacement) {
+async function updateState(id, update, requiresExisting = false) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const { points, etag } = await readState();
-    const remaining = activePoints(points).filter((point) => point.id !== id);
+    const active = activePoints(points);
+    const previous = active.find((point) => point.id === id);
+    if (requiresExisting && !previous?.session) return undefined;
+    const replacement = update(previous);
+    const remaining = active.filter((point) => point.id !== id);
     if (replacement) remaining.unshift(replacement);
-    if (!replacement && remaining.length === points.length) return;
+    if (!replacement && remaining.length === points.length) return null;
+    let legacyCount = 0;
+    const stored = remaining.filter((point) => point.session || ++legacyCount <= maxDevices);
     try {
-      await put(statePath, JSON.stringify(remaining.slice(0, maxDevices)), {
+      await put(statePath, JSON.stringify(stored), {
         access: "private",
         contentType: "application/json",
         allowOverwrite: Boolean(etag),
         ...(etag ? { ifMatch: etag } : {}),
       });
-      return;
+      return replacement;
     } catch (error) {
       if (error instanceof BlobPreconditionFailedError) continue;
       if (!etag && (await readState()).etag) continue;
@@ -100,14 +112,42 @@ async function dashboardRequest(request, url, inviteKey) {
     return json({ ...invite, link: link.href, qr });
   }
   if (request.method !== "GET") return json({ message: "Unsupported dashboard action." }, 405);
-  const points = activePoints((await readState()).points);
+  const now = Date.now();
+  const points = activePoints((await readState()).points)
+    .filter((point) => !point.session || Date.parse(point.timestamp) > now - locationFreshness);
   if (url.searchParams.has("recent")) {
-    return json(points.map(({ id, timestamp }) => ({ id, last_seen: timestamp })));
+    return json(points.slice(0, maxDevices).map(({ id, timestamp }) => ({ id, last_seen: timestamp })));
   }
   const point = points.find(({ id }) => id === url.searchParams.get("id"));
   if (!point) return json({ message: "This device has no active location." }, 404);
   const { id, latitude, longitude, timestamp } = point;
   return json({ id, latitude, longitude, timestamp });
+}
+
+function locationFrom(body) {
+  const { latitude, longitude } = body;
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+      Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  return { latitude, longitude, timestamp: new Date().toISOString() };
+}
+
+function sessionId(token) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+async function sessionRequest(request, token) {
+  if (request.method !== "POST") return json({ message: "Unsupported sharing action." }, 405);
+  const body = await request.json().catch(() => null);
+  const id = sessionId(token);
+  if (body?.action === "stop") {
+    await updateState(id, () => null, true);
+    return json({ stopped: true });
+  }
+  const point = body?.action === "share" ? locationFrom(body) : null;
+  if (!point) return json({ message: "Invalid location update." }, 400);
+  const result = await updateState(id, (previous) => ({ ...previous, ...point }), true);
+  if (!result) return json({ message: "This sharing session has ended." }, 410);
+  return json({ shared: true });
 }
 
 async function sharingRequest(request, url, invite) {
@@ -119,17 +159,26 @@ async function sharingRequest(request, url, invite) {
   if (typeof body?.deviceId !== "string" || !uuidPattern.test(body.deviceId)) {
     return json({ message: "Invalid device identifier." }, 400);
   }
+  if (body.action === "start") {
+    const point = locationFrom(body);
+    if (!point || typeof body.sessionToken !== "string" || !sessionPattern.test(body.sessionToken) ||
+        !durations.has(body.duration)) return json({ message: "Invalid sharing session." }, 400);
+    const id = sessionId(body.sessionToken);
+    const duration = durations.get(body.duration);
+    const result = await updateState(id, (previous) => ({
+      id, ...point, session: true,
+      expires: previous ? previous.expires : (duration === null ? null : Date.now() + duration),
+    }));
+    return json({ shared: true, expires: result.expires });
+  }
   const id = createHash("sha256").update(invite.nonce + ":" + body.deviceId.toLowerCase()).digest("hex");
   if (body.action === "stop") {
-    await updateState(id, null);
+    await updateState(id, () => null);
     return json({ stopped: true });
   }
-  const { latitude, longitude } = body;
-  if (body.action !== "share" || !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
-    Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
-    return json({ message: "Invalid location update." }, 400);
-  }
-  await updateState(id, { id, latitude, longitude, timestamp: new Date().toISOString(), expires: invite.expires });
+  const point = body.action === "share" ? locationFrom(body) : null;
+  if (!point) return json({ message: "Invalid location update." }, 400);
+  await updateState(id, () => ({ id, ...point, expires: invite.expires }));
   return json({ shared: true });
 }
 
@@ -154,6 +203,7 @@ export default {
 
     try {
       if (matches(token, key)) return await dashboardRequest(request, url, inviteKey);
+      if (sessionPattern.test(token)) return await sessionRequest(request, token);
       const invite = validateInvite(token, inviteKey);
       if (!invite) return json({ message: "The access key or invite is invalid or has expired." }, 401);
       return await sharingRequest(request, url, invite);
