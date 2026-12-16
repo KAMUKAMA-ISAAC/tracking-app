@@ -10,7 +10,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
   <script src="app.js" defer></script>
 </head>
-<body>
+<body class="tracking-dashboard">
   <header class="site-header">
     <div class="header-inner"><span class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/></svg></span> Location Tracker</span>
       <button type="button" id="sign-out" class="quiet" hidden>Lock dashboard</button>
@@ -22,7 +22,7 @@
       <p>Create an invitation and view the locations people choose to share.</p>
     </header>
     <div class="dashboard">
-      <aside class="sidebar" aria-label="Dashboard controls">
+      <aside class="sidebar dashboard-controls" aria-label="Dashboard controls" tabindex="0">
         <section id="unlock-panel" class="panel" aria-labelledby="access-title">
           <h2 id="access-title">Dashboard access</h2>
           <form id="unlock" class="stack">

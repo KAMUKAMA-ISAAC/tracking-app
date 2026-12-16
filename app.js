@@ -49,7 +49,7 @@ let inviteTimer;
 let qrFile;
 
 if (window.L) {
-  map = L.map("map", { maxZoom: 19 }).setView(worldView, 2);
+  map = L.map("map", { maxZoom: 19, scrollWheelZoom: false }).setView(worldView, 2);
   const streets = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
@@ -88,6 +88,12 @@ if (window.L) {
     });
   }
   mapModes.hidden = false;
+  if (window.ResizeObserver) {
+    const mapResize = new ResizeObserver(() => {
+      map.invalidateSize({ animate: false, debounceMoveend: true });
+    });
+    mapResize.observe(map.getContainer());
+  }
 } else {
   mapMessage.textContent = "The map could not load. Reported coordinates are still available after unlocking.";
   mapMessage.hidden = false;
