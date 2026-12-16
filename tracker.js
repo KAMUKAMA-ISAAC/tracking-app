@@ -24,6 +24,8 @@ let watchId = null;
 let inviteExpires = 0;
 let sessionToken;
 let sessionStarted = false;
+let sessionAttempted = false;
+let heartbeat;
 let sessionDuration;
 let inviteTimer;
 let expiryTimer;
@@ -92,7 +94,8 @@ function clearPositionWatch() {
   if (watchId !== null) navigator.geolocation.clearWatch(watchId);
   watchId = null;
   clearTimeout(sendTimer);
-  sendTimer = undefined;
+  clearInterval(heartbeat);
+  sendTimer = heartbeat = undefined;
   pendingPoint = null;
 }
 
@@ -101,6 +104,7 @@ function clearSession() {
   clearTimeout(expiryTimer);
   sessionToken = undefined;
   sessionStarted = false;
+  sessionAttempted = false;
   stop.disabled = true;
   stop.hidden = true;
   if (marker) {
@@ -124,6 +128,7 @@ function scheduleUpdate() {
     pendingPoint = null;
     const activeSession = sessionToken;
     const firstUpdate = !sessionStarted;
+    sessionAttempted = true;
     sendRequest = firstUpdate
       ? api({ action: "start", sessionToken: activeSession, duration: sessionDuration, ...point })
       : api({ action: "share", ...point }, activeSession);
@@ -171,12 +176,14 @@ function startSharing() {
   durationSelect.disabled = true;
   stop.hidden = false;
   stop.disabled = false;
-  watchId = navigator.geolocation.watchPosition(({ coords }) => {
-    if (watchId === null) return;
+  const activeSession = sessionToken;
+  const receive = ({ coords }) => {
+    if (watchId === null || sessionToken !== activeSession) return;
     pendingPoint = { latitude: coords.latitude, longitude: coords.longitude };
     showPosition(pendingPoint);
     scheduleUpdate();
-  }, (error) => {
+  };
+  watchId = navigator.geolocation.watchPosition(receive, (error) => {
     if (watchId === null) return;
     if (error.code === error.PERMISSION_DENIED) {
       stopSharing("Location permission is off. You can change it in your browser settings.");
@@ -184,13 +191,18 @@ function startSharing() {
     }
     info.textContent = "Your browser hasn’t received a location fix yet.";
   }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+  heartbeat = setInterval(() => {
+    if (!document.hidden && sessionStarted) {
+      navigator.geolocation.getCurrentPosition(receive, () => {}, { maximumAge: 0, timeout: 15000 });
+    }
+  }, 5 * 60000);
 }
 
 async function stopSharing(message = "You stopped sharing. Your location was removed from the dashboard.") {
   if (stopping || !sessionToken) return;
   stopping = true;
   const activeSession = sessionToken;
-  const mayHaveShared = sessionStarted || Boolean(sendRequest);
+  const mayHaveShared = sessionAttempted;
   clearPositionWatch();
   clearTimeout(expiryTimer);
   stop.disabled = true;
@@ -202,8 +214,6 @@ async function stopSharing(message = "You stopped sharing. Your location was rem
     allowStart();
     info.textContent = message;
   } catch {
-    // A retry must check storage even after the previous upload has settled.
-    sessionStarted = true;
     stop.disabled = false;
     info.textContent = "New updates are off. Select Stop sharing again to remove the last point.";
   } finally {
@@ -236,7 +246,7 @@ async function verifyInvite() {
 window.addEventListener("pagehide", () => {
   const tokenToStop = sessionToken;
   const upload = sendRequest;
-  const mayHaveShared = sessionStarted || Boolean(upload);
+  const mayHaveShared = sessionAttempted;
   clearTimeout(inviteTimer);
   clearSession();
   if (!mayHaveShared) return;
