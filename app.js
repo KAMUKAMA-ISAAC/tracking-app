@@ -43,10 +43,14 @@ const mapZoom = document.getElementById("map-zoom");
 const zoomIn = document.getElementById("zoom-in");
 const zoomOut = document.getElementById("zoom-out");
 const mapMessage = document.getElementById("map-message");
+const sharingNotice = document.getElementById("sharing-notice");
+const viewNewShare = document.getElementById("view-new-share");
+const deviceRefreshInterval = 5000;
 const worldView = [12, 0];
 
 let key = "";
 let devices = [];
+const newShares = new Set();
 let selectedDeviceId = "";
 let removingDevice = false;
 let historyVersion = 0;
@@ -197,7 +201,49 @@ function renderDevices(nextDevices) {
     if (previousFocus) (buttons.find((button) => button.dataset.id === previousFocus) || refreshButton).focus();
   }
   updateDeviceSelection();
+  updateSharingNotice();
 }
+
+function updateSharingNotice() {
+  for (const id of newShares) {
+    if (id === selectedDeviceId || !devices.some(device => device.id === id)) newShares.delete(id);
+  }
+  const nextId = newShares.values().next().value;
+  const next = devices.find(device => device.id === nextId);
+  const label = next ? deviceLabel(next) + " is sharing live. View on map" : "";
+  if (viewNewShare.textContent !== label) viewNewShare.textContent = label;
+  viewNewShare.dataset.id = next?.id ?? "";
+  sharingNotice.hidden = !next;
+}
+
+function followDevice(id) {
+  selectedDeviceId = id;
+  updateDeviceSelection();
+  updateSharingNotice();
+  return viewLocation(true);
+}
+
+function applyDeviceUpdate(nextDevices) {
+  const previousIds = new Set(devices.map(device => device.id));
+  const arrivals = nextDevices.filter(device => !previousIds.has(device.id));
+  for (const { id } of arrivals) newShares.add(id);
+  if (!selectedDeviceId && !focusOnMyLocation && !myLocationButton.disabled && arrivals.length) {
+    selectedDeviceId = arrivals[0].id;
+    renderDevices(nextDevices);
+    viewLocation(true);
+  } else {
+    renderDevices(nextDevices);
+  }
+}
+
+viewNewShare.addEventListener("click", async () => {
+  const id = viewNewShare.dataset.id;
+  if (!id) return;
+  await followDevice(id);
+  if (!sharingNotice.hidden || selectedDeviceId !== id || !key) return;
+  if (!centerMap.hidden) centerMap.focus();
+  else followButton.focus();
+});
 
 async function loadDeletionHistory() {
   if (!key || clearHistory.disabled) return;
@@ -242,7 +288,7 @@ async function removeSelectedDevice() {
     if (history.open) loadDeletionHistory();
     if (document.activeElement === removeDeviceButton || document.activeElement === document.body) refreshButton.focus();
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(refreshDevices, 5000);
+    refreshTimer = setTimeout(refreshDevices, deviceRefreshInterval);
   } catch (error) {
     if (currentSession === session) devicesMessage.textContent = error.message;
   } finally {
@@ -263,7 +309,7 @@ async function refreshDevices(manual = false) {
   try {
     const result = await api({ devices: 1 }, { signal: request.signal });
     if (request.signal.aborted) return;
-    renderDevices(result);
+    applyDeviceUpdate(result);
     devicesMessage.textContent = manual ? (result.length ? "Device list updated." : "No devices have shared a location yet.") : "";
   } catch (error) {
     if (!request.signal.aborted) devicesMessage.textContent = error.message;
@@ -271,7 +317,7 @@ async function refreshDevices(manual = false) {
     if (refreshRequest === request) {
       refreshRequest = null;
       refreshButton.disabled = false;
-      refreshTimer = setTimeout(refreshDevices, 15000);
+      refreshTimer = setTimeout(refreshDevices, deviceRefreshInterval);
     }
   }
 }
@@ -389,6 +435,7 @@ function setKeyVisible(visible) {
 keyVisibility.addEventListener("click", () => setKeyVisible(accessKey.type === "password"));
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) setKeyVisible(false);
+  else refreshDevices();
 });
 
 unlockForm.addEventListener("submit", async event => {
@@ -399,7 +446,7 @@ unlockForm.addEventListener("submit", async event => {
   accessMessage.textContent = "Checking access…";
   try {
     const token = accessKey.value.trim();
-    renderDevices(await api({ devices: 1 }, { token }));
+    const initialDevices = await api({ devices: 1 }, { token });
     key = token;
     accessKey.value = "";
     session++;
@@ -407,7 +454,8 @@ unlockForm.addEventListener("submit", async event => {
     controls.hidden = false;
     signOut.hidden = false;
     accessMessage.textContent = "";
-    refreshTimer = setTimeout(refreshDevices, 5000);
+    applyDeviceUpdate(initialDevices);
+    refreshTimer = setTimeout(refreshDevices, deviceRefreshInterval);
   } catch (error) {
     accessMessage.textContent = error.message;
   } finally {
@@ -453,6 +501,7 @@ deviceList.addEventListener("click", (event) => {
   selectedDeviceId = button.dataset.id;
   resetTracking();
   updateDeviceSelection();
+  updateSharingNotice();
 });
 removeDeviceButton.addEventListener("click", removeSelectedDevice);
 history.addEventListener("toggle", () => {

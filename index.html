@@ -37,6 +37,11 @@
     </div>
     <p id="map-message" class="banner-map-message" role="status" hidden></p>
     <p id="my-location-message" class="banner-map-message message" role="status"></p>
+    <div aria-live="polite" aria-atomic="true">
+      <div id="sharing-notice" class="banner-map-message" hidden>
+        <button type="button" id="view-new-share" class="quiet sharing-notice-button" aria-controls="map"></button>
+      </div>
+    </div>
   </header>
   <main class="workspace">
     <div class="dashboard">
