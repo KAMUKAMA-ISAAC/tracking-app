@@ -8,6 +8,8 @@ const hour = 60 * 60 * 1000;
 const invitePayloadBytes = 10;
 const inviteSignatureBytes = 12;
 const maxDevices = 3;
+const maxIdle = 24 * hour;
+const locationFreshness = 15 * 60000;
 const durations = new Map([[30, 30 * 60000], [60, hour], [120, 2 * hour], ["until-stop", null]]);
 const sessionPattern = /^s\.[a-f0-9]{64}$/;
 const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -67,7 +69,9 @@ async function readState() {
 }
 
 function activePoints(points) {
-  return points.filter((point) => point.expires === null || point.expires > Date.now());
+  const now = Date.now();
+  return points.filter((point) => (point.expires === null || point.expires > now) &&
+    (!point.session || Date.parse(point.timestamp) > now - maxIdle));
 }
 
 async function updateState(id, update, requiresExisting = false) {
@@ -108,7 +112,9 @@ async function dashboardRequest(request, url, inviteKey) {
     return json({ ...invite, link: link.href, qr });
   }
   if (request.method !== "GET") return json({ message: "Unsupported dashboard action." }, 405);
-  const points = activePoints((await readState()).points);
+  const now = Date.now();
+  const points = activePoints((await readState()).points)
+    .filter((point) => !point.session || Date.parse(point.timestamp) > now - locationFreshness);
   if (url.searchParams.has("recent")) {
     return json(points.slice(0, maxDevices).map(({ id, timestamp }) => ({ id, last_seen: timestamp })));
   }
