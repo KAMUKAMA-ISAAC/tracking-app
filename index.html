@@ -12,9 +12,27 @@
 </head>
 <body class="tracking-dashboard">
   <header class="site-header">
-    <div class="header-inner"><span class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/></svg></span> Location Tracker</span>
-      <button type="button" id="sign-out" class="quiet" hidden>Lock dashboard</button>
+    <div class="header-inner"><span class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/></svg></span> <span class="brand-name">Location Tracker</span></span>
+      <div class="banner-map-controls" role="group" aria-label="Map controls">
+        <div id="map-modes" class="map-modes" role="group" aria-label="Map view" hidden>
+          <button type="button" data-layer="map" aria-pressed="true">Map</button>
+          <button type="button" data-layer="satellite" aria-pressed="false">Satellite</button>
+          <button type="button" data-layer="hybrid" aria-pressed="false">Hybrid</button>
+        </div>
+        <div id="map-zoom" class="banner-map-zoom" role="group" aria-label="Map zoom" hidden>
+          <button type="button" id="zoom-in" class="quiet" aria-label="Zoom in" title="Zoom in" aria-controls="map">+</button>
+          <button type="button" id="zoom-out" class="quiet" aria-label="Zoom out" title="Zoom out" aria-controls="map">−</button>
+        </div>
+        <button type="button" id="center-map" class="quiet banner-center-map" aria-label="Center on selected device" title="Center on selected device" aria-controls="map" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+        </button>
+      </div>
+      <button type="button" id="sign-out" class="quiet" hidden>
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        <span class="lock-label">Lock dashboard</span>
+      </button>
     </div>
+    <p id="map-message" class="banner-map-message" role="status" hidden></p>
   </header>
   <main class="workspace">
     <div class="dashboard">
@@ -89,20 +107,12 @@
                 <div><dt>Last reported</dt><dd><time id="location-time"></time></dd></div>
                 <div><dt>Coordinates</dt><dd id="location-coordinates"></dd></div>
               </dl>
-              <a id="center-map" class="text-button" href="#map" hidden>Center map</a>
             </div>
           </section>
         </div>
       </aside>
-    <section class="map-container" aria-labelledby="map-title">
-      <div class="map-header"><h2 id="map-title">Location map</h2>
-        <div id="map-modes" class="map-modes" role="group" aria-label="Map view" hidden>
-          <button type="button" data-layer="map" aria-pressed="true">Map</button>
-          <button type="button" data-layer="satellite" aria-pressed="false">Satellite</button>
-          <button type="button" data-layer="hybrid" aria-pressed="false">Hybrid</button>
-        </div></div>
+    <section class="map-container">
       <div id="map" role="region" aria-label="Device location map"></div>
-      <p id="map-message" class="map-message" role="status" hidden></p>
       <noscript>Enable JavaScript to view the location map.</noscript>
     </section>
     </div>
